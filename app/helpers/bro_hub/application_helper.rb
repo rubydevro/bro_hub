@@ -1,30 +1,16 @@
 module BroHub
   module ApplicationHelper
-    # The mount point of the hub, without a trailing slash ("" when mounted at "/"), or nil when this page is
-    # not served through the hub (a Bro gem the host mounted on its own). The hub records its mount point in the
-    # request as it hands over to an engine, so a gem mounted at a path that merely looks like "<hub>/<key>"
-    # is not mistaken for one.
+    # The mount point of the hub, without a trailing slash ("" when mounted at "/").
     def bro_hub_root
-      return @bro_hub_root if defined?(@bro_hub_root)
-
-      @bro_hub_root =
-        if request.env["bro_hub.root"] then request.env["bro_hub.root"]
-        elsif controller.try(:bro_hub_section_key).nil? then request.script_name.to_s.delete_suffix("/")
-        end
+      @bro_hub_root ||= request.script_name.to_s.delete_suffix("/")
     end
 
     # The sidebar: [ [section, base_path, current?], ... ] for what this person may see.
     def bro_hub_sections
       @bro_hub_sections ||= begin
-        user = bro_hub_user
         current_key = controller.try(:bro_hub_section_key)
-        sections = BroHub.registry.visible_to(user)
-        # We can only link to what lives under the hub (it mounts the engines) or to the page we are on.
-        # A section whose engine the host mounted elsewhere shows up inside its own pages only.
-        sections = sections.select { |section| section.key == current_key || (bro_hub_root && section.engine) }
-        sections.map do |section|
-          base = bro_hub_root ? "#{bro_hub_root}/#{section.key}" : request.script_name.to_s.delete_suffix("/")
-          [ section, base, section.key == current_key ]
+        BroHub.registry.visible_to(bro_hub_user).map do |section|
+          [ section, "#{bro_hub_root}/#{section.key}", section.key == current_key ]
         end
       end
     end
@@ -83,7 +69,7 @@ module BroHub
 
     # What the sidebar's own "Bro Hub" group links to: [ label, path, active? ] for this person, or none.
     def bro_hub_own_items
-      return [] unless bro_hub_root && bro_hub_user && BroHub.registry.audited_by(bro_hub_user).any?
+      return [] unless bro_hub_user && BroHub.registry.audited_by(bro_hub_user).any?
 
       [ [ "Audit log", "#{bro_hub_root}/audit", request.path.start_with?("#{bro_hub_root}/audit") && controller.try(:bro_hub_section_key).nil? ] ]
     end

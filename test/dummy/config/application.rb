@@ -10,12 +10,6 @@ require "rails/test_unit/railtie"
 
 Bundler.require(*Rails.groups)
 
-# Stand-ins for real Bro gems: Alpha and Beta live inside the hub, Gamma is mounted on its own.
-%w[ alpha beta gamma ].each do |name|
-  $LOAD_PATH.unshift File.expand_path("../../support/fake_bros/#{name}/lib", __dir__)
-  require name
-end
-
 module Dummy
   class Application < Rails::Application
     config.load_defaults Rails::VERSION::STRING.to_f

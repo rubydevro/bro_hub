@@ -2,10 +2,10 @@ require "test_helper"
 
 class AuditLogTest < ActionDispatch::IntegrationTest
   setup do
-    @alpha = BroHub::Audit.record(source: :alpha, event: :keys_purged, user: "jane@example.com", target: "posts/*", count: 3,
+    @safe = BroHub::Audit.record(source: :safe, event: :keys_purged, user: "jane@example.com", target: "posts/*", count: 3,
       reason: "stale", sample: [ "posts/1", "posts/2" ])
-    @beta = BroHub::Audit.record(source: :beta, event: :proposal_created, user: "joe@example.com", target: "stripe.key")
-    BroHub::Audit.record(source: :gamma, event: :seen, user: "nobody@example.com", target: "invisible")
+    @env = BroHub::Audit.record(source: :env, event: :proposal_created, user: "joe@example.com", target: "stripe.key")
+    BroHub::Audit.record(source: :apm, event: :seen, user: "nobody@example.com", target: "invisible")
   end
 
   test "nobody signed in is refused" do
@@ -14,7 +14,7 @@ class AuditLogTest < ActionDispatch::IntegrationTest
     assert_no_match(/posts/, response.body)
   end
 
-  test "each person sees the rows of the gems they may audit, and only those" do
+  test "each person sees the rows of the features they may audit, and only those" do
     sign_in_as "auditor"
     get "/hub/audit"
     assert_response :success
@@ -28,18 +28,18 @@ class AuditLogTest < ActionDispatch::IntegrationTest
     assert_select ".bh-row", text: /Keys purged/, count: 0
   end
 
-  test "a gem nobody may audit through the hub never shows up, even by id" do
+  test "a feature nobody may audit through the hub never shows up, even by id" do
     sign_in_as "auditor"
-    gamma = BroHub::AuditEvent.find_by(source: "gamma")
-    get "/hub/audit/#{gamma.id}"
+    apm = BroHub::AuditEvent.find_by(source: "apm")
+    get "/hub/audit/#{apm.id}"
     assert_response :not_found
-    get "/hub/audit/#{@beta.id}"
+    get "/hub/audit/#{@env.id}"
     assert_response :not_found
   end
 
   test "an entry has its own page" do
     sign_in_as "auditor"
-    get "/hub/audit/#{@alpha.id}"
+    get "/hub/audit/#{@safe.id}"
     assert_response :success
     assert_select ".bh-title", /Keys purged/
     assert_select ".bh-cmd-code", /posts\/\*/
@@ -50,7 +50,7 @@ class AuditLogTest < ActionDispatch::IntegrationTest
 
   test "filters by gem, event, user and text" do
     sign_in_as "auditor"
-    BroHub::Audit.record(source: :alpha, event: :value_viewed, user: "amy@example.com", target: "users/9")
+    BroHub::Audit.record(source: :safe, event: :value_viewed, user: "amy@example.com", target: "users/9")
 
     get "/hub/audit", params: { event: "value_viewed" }
     assert_select ".bh-row", /users\/9/
@@ -67,13 +67,13 @@ class AuditLogTest < ActionDispatch::IntegrationTest
     get "/hub/audit", params: { q: "%" }
     assert_select ".bh-row", text: /posts/, count: 0
 
-    get "/hub/audit", params: { source: "beta" }
+    get "/hub/audit", params: { source: "env" }
     assert_select ".bh-row", text: /posts/, count: 0
   end
 
   test "pages through long logs" do
     sign_in_as "auditor"
-    (BroHub::AuditEventsController::PER_PAGE + 5).times { |n| BroHub::Audit.record(source: :alpha, event: :value_viewed, user: "a", target: "k#{n}") }
+    (BroHub::AuditEventsController::PER_PAGE + 5).times { |n| BroHub::Audit.record(source: :safe, event: :value_viewed, user: "a", target: "k#{n}") }
 
     get "/hub/audit"
     assert_select "a", "Older →"
@@ -84,7 +84,7 @@ class AuditLogTest < ActionDispatch::IntegrationTest
 
   test "the sidebar links to it for people who may audit something" do
     sign_in_as "auditor"
-    get "/hub/alpha"
+    get "/hub/safe"
     assert_select ".bh-group-label", "Bro Hub"
     assert_select "a.bh-nav[href='/hub/audit']", /Audit log/
 
@@ -96,7 +96,7 @@ class AuditLogTest < ActionDispatch::IntegrationTest
     registry = BroHub.registry
     registry.define_singleton_method(:audited_by) { |_user| [] }
     sign_in_as "auditor"
-    get "/hub/alpha"
+    get "/hub/safe"
     assert_select "a.bh-nav[href='/hub/audit']", count: 0
   ensure
     registry.singleton_class.remove_method(:audited_by)

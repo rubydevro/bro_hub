@@ -1,6 +1,13 @@
 # Stand-in for the host app's user model.
 class User
-  ROLES = %w[ staff auditor ].freeze
+  # What each role may do. admin may do everything, nobody nothing.
+  PERMISSIONS = {
+    "admin" => :all,
+    "auditor" => %i[ audit ],
+    "staff" => %i[ review ],
+    "nobody" => []
+  }.freeze
+  ROLES = PERMISSIONS.keys.freeze
 
   attr_reader :role
 
@@ -17,6 +24,7 @@ class User
   end
 
   def can?(permission)
-    permission == :audit && role == "auditor"
+    permissions = PERMISSIONS.fetch(role)
+    permissions == :all || permissions.include?(permission)
   end
 end

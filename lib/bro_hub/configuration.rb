@@ -27,6 +27,12 @@ module BroHub
       @features = keys.uniq
     end
 
+    # Each feature's own settings: BroHub.config.safe.can_audit = ->(user) { user.admin? }
+    def safe = @safe ||= BroHub::Safe::Configuration.new
+    def env = @env ||= BroHub::Env::Configuration.new
+    def apm = @apm ||= BroHub::Apm::Configuration.new
+    def cache = @cache ||= BroHub::Cache::Configuration.new
+
     def initialize
       @parent_controller = "::ApplicationController"
       @current_user = ->(controller) do

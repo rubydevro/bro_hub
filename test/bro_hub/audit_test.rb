@@ -73,7 +73,7 @@ class BroHub::AuditTest < ActiveSupport::TestCase
   end
 
   test "a source is shown by its section's name when it has one" do
-    assert_equal "Alpha", BroHub::Audit.record(source: :alpha, event: :x, user: "a").source_name
+    assert_equal "SafeBro", BroHub::Audit.record(source: :safe, event: :x, user: "a").source_name
     assert_equal "Gone bro", BroHub::Audit.record(source: :gone_bro, event: :x, user: "a").source_name
   end
 end

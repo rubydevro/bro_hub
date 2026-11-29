@@ -1,22 +1,15 @@
-BroHub.register :alpha, label: "Alpha · audit", accent: :red, engine: "Alpha::Engine", order: 10,
-  visible_to: ->(user) { user.can?(:audit) },
-  audit_visible_to: ->(user) { user.can?(:audit) },
-  items: [
-    { label: "Sessions", path: "/", badge: -> { 3 } },
-    { label: "Flagged commands", path: "/flagged" },
-    { label: "Unlocks", path: "/unlocks" },
-    { label: "Admin only", path: "/admin-only", visible_to: ->(user) { user.role == "admin" } },
-    { label: "Rules", path: "/rules", badge: -> { 0 } }
-  ]
+BroHub.configure do |config|
+  # BRO_HUB_FEATURES=safe,env picks the features; the default is every one but :apm, which needs the dead_bro gem
+  # and that isn't in the bundle yet.
+  config.features =
+    if ENV["BRO_HUB_FEATURES"].present?
+      ENV["BRO_HUB_FEATURES"].split(",").map(&:strip)
+    else
+      %i[safe env cache]
+    end
 
-BroHub.register :beta, label: "Beta · config", accent: :green, engine: "Beta::Engine", order: 20,
-  audit_visible_to: ->(user) { user.role == "staff" },
-  items: [
-    { label: "Environments", path: "/" },
-    { label: "Propose a change", path: "/proposal/new" },
-    { label: "Broken badge", path: "/broken", badge: -> { raise "boom" } }
-  ]
-
-# Not mounted by the hub: the host mounts it at /solo.
-BroHub.register :gamma, label: "Gamma · solo", accent: "#4aa8f5", order: 30,
-  items: [ { label: "Overview", path: "/" }, { label: "Other", path: "/other" } ]
+  config.safe.can_audit = ->(user) { user.can?(:audit) }
+  config.env.can_review = ->(user) { user.can?(:review) }
+  config.cache.can_view_keys = ->(user) { user.can?(:cache) }
+  config.apm.can_view = ->(user) { user.can?(:apm) }
+end

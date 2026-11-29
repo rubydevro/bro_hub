@@ -1,5 +1,5 @@
 module BroHub
-  # One block of the sidebar, owned by one gem.
+  # One block of the sidebar: one per enabled feature.
   class Section
     ACCENTS = {
       red: "#f04f54", green: "#2ecc7a", violet: "#7c6dfa", amber: "#f5b84a", blue: "#4aa8f5"
@@ -39,34 +39,28 @@ module BroHub
 
     attr_reader :key, :name, :label, :accent, :items, :order
 
-    # key:        :safe_bro. Also the URL segment the engine is mounted under.
+    # key:        :safe. Also the URL segment the feature lives under (<mount>/safe).
     # name:       short name for the breadcrumb ("SafeBro"). Defaults to the label up to the first "·".
     # label:      sidebar heading ("SafeBro · audit").
     # accent:     :red, :green, :violet, :amber, :blue, or a hex colour.
-    # engine:     the Rails engine (class or class name) BroHub mounts under /<key>. Leave out if the host mounts it.
     # items:      [ { label:, path:, badge: (callable), match: (Regexp on the section-relative path),
     #               visible_to: ->(user) { true } } ]
     # visible_to: ->(user) { true } decides whether this person sees the section. Navigation only, not security:
-    #             every engine still authorizes its own pages.
-    # audit_visible_to: ->(user) { true } decides who may see this gem's rows in the hub's audit log. Leave it out
-    #             when the gem keeps no audit trail: nothing of it shows there. Like everything else here it is a
-    #             filter on what is listed, so the gem should check the same thing on its own audit pages.
+    #             every feature controller still authorizes its own pages.
+    # audit_visible_to: ->(user) { true } decides who may see this feature's rows in the hub's audit log. Leave it
+    #             out when the feature keeps no audit trail: nothing of it shows there. Like everything else here it
+    #             is a filter on what is listed, so the feature checks the same thing on its own audit pages.
     # order:      lower comes first.
-    def initialize(key, label:, items:, name: nil, accent: :violet, engine: nil, visible_to: nil, audit_visible_to: nil, order: 100)
+    def initialize(key, label:, items:, name: nil, accent: :violet, visible_to: nil, audit_visible_to: nil, order: 100)
       @key = key.to_sym
       @label = label.to_s
       @name = (name || @label.split("·").first).to_s.strip
       @accent = resolve_accent(accent)
-      @engine = engine
       @visible_to = visible_to
       @audit_visible_to = audit_visible_to
       @order = order
       @items = Array(items).map { |item| Item.new(**item.symbolize_keys.slice(:label, :path, :badge, :match, :visible_to)) }
       raise ArgumentError, "BroHub section #{key} needs at least one item" if @items.empty?
-    end
-
-    def engine
-      @engine.is_a?(String) ? @engine.constantize : @engine
     end
 
     def visible_to?(user)

@@ -9,6 +9,10 @@ module BroHub
     before_action :bro_hub_require_ssl
     before_action :bro_hub_no_store
 
+    rescue_from BroHub::Forbidden do
+      render "bro_hub/shared/forbidden", status: :forbidden
+    end
+
     private
       def bro_hub_require_schema
         return if BroHub::Schema.ready?

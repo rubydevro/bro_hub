@@ -31,8 +31,8 @@ class BroHub::SectionTest < ActiveSupport::TestCase
     assert_not section(visible_to: ->(_) { true }).visible_to?(nil)
   end
 
-  test "engine can be given as a class name" do
-    assert_equal BroHub::Engine, section(engine: "BroHub::Engine").engine
+  test "has no engine option: every feature lives in BroHub's own engine" do
+    assert_raises(ArgumentError) { section(engine: "BroHub::Engine") }
   end
 
   test "item matching" do
@@ -57,6 +57,20 @@ class BroHub::SectionTest < ActiveSupport::TestCase
       { label: "nil", path: "/n", badge: -> { nil } }, { label: "static", path: "/s", badge: "new" }
     ]).items
     assert_equal [ 5, nil, nil, "new" ], items.map(&:badge_value)
+  end
+
+  test "a badge that raises shows nothing instead of breaking the page" do
+    item = BroHub::Section.new(:demo, label: "D", items: [ { label: "x", path: "/", badge: -> { raise "boom" } } ]).items.first
+    assert_nil item.badge_value
+  end
+
+  test "items can be hidden per person" do
+    demo = BroHub::Section.new(:demo, label: "D", items: [
+      { label: "all", path: "/" }, { label: "admin", path: "/admin", visible_to: ->(user) { user == :admin } }
+    ])
+    assert_equal %w[ all admin ], demo.visible_items(:admin).map(&:label)
+    assert_equal %w[ all ], demo.visible_items(:other).map(&:label)
+    assert_equal "/", demo.first_path(:other)
   end
 end
 
