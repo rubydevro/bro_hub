@@ -2,7 +2,9 @@ module BroHub
   class ApplicationController < BroHub.config.parent_controller.constantize
     include BroHub::ControllerBase
 
-    # First: before the host's or the hub's authorization, which would query tables that may not exist yet.
+    # First among BroHub's own callbacks, so BroHub's and the features' authorization never query a table that
+    # doesn't exist yet. Callbacks on the host's parent_controller (say authenticate_user!) run earlier and are
+    # out of our control.
     before_action :bro_hub_require_schema
     before_action :bro_hub_require_ssl
     before_action :bro_hub_no_store
