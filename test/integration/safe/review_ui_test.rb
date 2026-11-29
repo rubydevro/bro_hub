@@ -109,11 +109,23 @@ class SafeReviewUiTest < ActionDispatch::IntegrationTest
     sign_in_as "auditor"
 
     get "/hub/safe/sessions/#{own.id}"
+    assert_response :success
     assert_select "form[action=?]", "/hub/safe/sessions/#{own.id}/reviews", count: 0
     assert_select ".bh-hint", /your own session/
 
     post "/hub/safe/sessions/#{own.id}/reviews", params: { review: { status: "approved" } }
+    assert_redirected_to "/hub/safe/sessions/#{own.id}"
+    assert_equal "You can't review your own session.", flash[:alert]
     assert_empty own.reviews
+  end
+
+  test "an unknown review status is refused, not a 500" do
+    session = make_session
+    sign_in_as "auditor"
+    post "/hub/safe/sessions/#{session.id}/reviews", params: { review: { status: "bogus" } }
+    assert_redirected_to %r{/hub/safe/sessions/#{session.id}}
+    assert_equal "Choose approve or flag.", flash[:alert]
+    assert_empty session.reviews
   end
 
   test "self review can be allowed" do
@@ -156,9 +168,12 @@ class SafeReviewUiTest < ActionDispatch::IntegrationTest
       sign_in_as "admin"
 
       get "/hub/safe/sessions/#{session.id}"
+      assert_response :success
       assert_select "form[action=?]", "/hub/safe/sessions/#{session.id}/reviews", count: 0
 
       post "/hub/safe/sessions/#{session.id}/reviews", params: { review: { status: "approved" } }
+      assert_redirected_to "/hub/safe/sessions/#{session.id}"
+      assert_equal "You can't review your own session.", flash[:alert]
       assert_equal 0, session.reviews.count
     end
   end

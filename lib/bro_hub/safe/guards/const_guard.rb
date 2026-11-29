@@ -26,8 +26,11 @@ module BroHub::Safe
         return unless BroHub::Safe.executor.from_console?(locations)
 
         BroHub::Safe.executor.run_as_system { BroHub::Safe.validator.validate(name.to_s, locked: BroHub::Safe.shield.locked?) }
-      rescue SuspiciousCommand
-        nil
+      rescue SuspiciousCommand => suspicion
+        # e.g. Object.const_get("EN" + "V"): the name the command never spelled out is flagged, and it still runs.
+        BroHub::Safe.executor.report_suspicion(suspicion.message)
+      rescue ForbiddenCommand => error
+        BroHub::Safe.stop!(error)
       end
 
       def self.install

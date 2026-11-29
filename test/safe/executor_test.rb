@@ -110,4 +110,58 @@ class BroHub::Safe::ExecutorTest < ActiveSupport::TestCase
     end
     assert_not BroHub::Safe.executor.from_console?([ Struct.new(:path).new("(irb)") ])
   end
+
+  test "a probe the command rescues itself is flagged where it is stopped" do
+    ENV["MY_SECRET"] = "hunter2"
+    with_session do |session|
+      assert_nil typed('e = Object.const_get("EN" + "V"); e["MY_SECRET"] rescue nil')
+      assert last_command(session).suspicious?
+      assert_match "Access to env is protected", last_command(session).flag_reason
+
+      assert_nil typed('IO.read("config/" + "master.key") rescue nil')
+      assert last_command(session).suspicious?
+
+      assert_nil typed('Kernel.send("ev" + "al", "1") rescue nil')
+      assert last_command(session).blocked?
+    end
+  ensure
+    ENV.delete("MY_SECRET")
+  end
+
+  test "a probe that propagates is flagged once" do
+    with_session do |session|
+      assert_raises(BroHub::Safe::ProtectedResource) { typed('IO.read("config/mas" + "ter.key")') }
+      assert last_command(session).suspicious?
+      assert_equal 1, BroHub::AuditEvent.where(event: "command_flagged").count
+    end
+  end
+
+  test "a constant built from a string that only looks suspicious is flagged, not swallowed" do
+    with_session do |session|
+      assert_equal ENV, typed('Object.const_get("EN" + "V")')
+      assert last_command(session).suspicious?
+      assert_match "ENV", last_command(session).flag_reason
+    end
+  end
+
+  test "a FrozenError on someone else's object isn't tampering, and its message is never stored" do
+    with_session do |session|
+      assert_raises(FrozenError) { typed('"card 4242".freeze.upcase!') }
+      assert last_command(session).executed?
+      assert_nil last_command(session).flag_reason
+    end
+  end
+
+  test "a FrozenError on BroHub's own objects is tampering, recorded with a fixed message" do
+    with_session do |session|
+      frozen = BroHub::Safe::Guards.built.first
+      frozen.freeze
+      $bro_hub_frozen_guard = frozen
+      assert_raises(FrozenError) { typed("$bro_hub_frozen_guard.send(:define_method, :x) { }") }
+      assert last_command(session).blocked?
+      assert_equal "Attempt to modify protected code (a BroHub guard)", last_command(session).flag_reason
+    ensure
+      $bro_hub_frozen_guard = nil
+    end
+  end
 end

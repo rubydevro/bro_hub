@@ -83,8 +83,11 @@ module BroHub::Safe
     attr_accessor :allow_self_audit
 
     # ->(user) { "name" } The name this hub user goes by at the console (what username_resolver returns for them), so
-    # nobody reviews their own sessions. Defaults to BroHub.config.user_label.
+    # nobody reviews their own sessions. Defaults to BroHub.config.user_label, which usually is an email while
+    # CONSOLE_USER is a login name: map it, or self review isn't prevented (the Rules page warns about it).
     attr_accessor :console_username
+
+    DEFAULT_CONSOLE_USERNAME = ->(user) { BroHub.config.user_label.call(user) }
 
     # Texts shown in the console.
     attr_accessor :welcome_message, :unlock_prompt, :unlocked_message, :locked_message
@@ -129,7 +132,7 @@ module BroHub::Safe
 
       @can_audit = ->(_user) { false }
       @allow_self_audit = false
-      @console_username = ->(user) { BroHub.config.user_label.call(user) }
+      @console_username = DEFAULT_CONSOLE_USERNAME
 
       @welcome_message = "You have access to production data here. That's a big deal. Everything you type is recorded and " \
                          "reviewed. Be careful, be brief, and don't look at data you don't need."
@@ -157,17 +160,31 @@ module BroHub::Safe
       allows_any?(user)
     end
 
+    # Has console_username been set to something other than the default?
+    def console_username_mapped?
+      !console_username.equal?(DEFAULT_CONSOLE_USERNAME)
+    end
+
+    # Self review is off but can't be enforced: console names aren't mapped to hub users.
+    def self_review_unguarded?
+      !allow_self_audit && !console_username_mapped?
+    end
+
     def protected_env_name?(name)
       protected_env_patterns.any? { |pattern| pattern.match?(name.to_s) }
     end
 
-    # Freezes everything so it can't be altered from a console.
+    # Freezes everything so it can't be altered from a console, down to the strings in the lists.
     def lock_down!
-      [ protected_environments, protected_resources, protected_urls, protected_env_patterns, protected_file_patterns,
-        forbidden_reopening, forbidden_methods, runtime_only_methods, suspicious_terms ].each(&:freeze)
-      forbidden_constants.each_value(&:freeze)
-      forbidden_constants.freeze
+      protected_values.each(&:freeze)
       freeze
+    end
+
+    # The lists this configuration holds and what is in them: what lock_down! freezes.
+    def protected_values
+      lists = [ protected_environments, protected_resources, protected_urls, protected_env_patterns, protected_file_patterns,
+                forbidden_reopening, forbidden_methods, runtime_only_methods, suspicious_terms, *forbidden_constants.values ]
+      lists.flat_map { |list| Array(list) } + lists + [ forbidden_constants ]
     end
   end
 end

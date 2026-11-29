@@ -16,7 +16,7 @@ module BroHub::Safe
       private
         def log(sql, *args, **kwargs, &block)
           if BroHub::Safe.executor.executing_user_command? && sql.to_s.match?(TABLES)
-            raise TamperingAttempt, "The audit trail can't be touched from the console."
+            BroHub::Safe.stop!(TamperingAttempt.new("The audit trail can't be touched from the console."))
           end
 
           super

@@ -1,5 +1,10 @@
 module BroHub::Safe
   module Guards
+    @built = []
+
+    # Every guard module built at install time (Guarded, MethodGuard), so lock_down! can freeze them.
+    def self.built = @built
+
     # Builds and prepends a module that makes the given methods raise ProtectedResource when
     # they are called straight from the console while the resource is locked. Library code
     # calling the same methods is unaffected.
@@ -25,7 +30,10 @@ module BroHub::Safe
             guarded += 1
           end
 
-          owner.prepend(guard_module) if guarded > 0
+          return guard_module if guarded.zero?
+
+          Guards.built << guard_module
+          owner.prepend(guard_module)
           guard_module
         end
 

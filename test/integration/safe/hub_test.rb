@@ -132,6 +132,24 @@ class SafeHubTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "rules warns that self review isn't prevented until console names are mapped" do
+    sign_in_as "auditor"
+    get "/hub/safe/rules"
+    assert_select "#self-review-warning", /console_username/
+    assert_select "dd", "not mapped (user_label is compared)"
+
+    with_safe_config(console_username: ->(user) { user.email.split("@").first }) do
+      get "/hub/safe/rules"
+      assert_select "#self-review-warning", count: 0
+      assert_select "dd", "mapped by console_username"
+    end
+
+    with_safe_config(allow_self_audit: true) do
+      get "/hub/safe/rules"
+      assert_select "#self-review-warning", count: 0
+    end
+  end
+
   test "the new pages need the same permission as the sessions" do
     %w[ flagged unlocks rules ].each do |page|
       get "/hub/safe/#{page}"

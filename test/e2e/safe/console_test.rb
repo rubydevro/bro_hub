@@ -113,9 +113,68 @@ class BroHub::Safe::ConsoleTest < ActiveSupport::TestCase
   end
 
   # BroHub::Testing.with_features can't reach a child process: the dummy app reads BRO_HUB_FEATURES instead.
-  test "with safe disabled, a console installs no guards" do
-    output, = run_console("puts ENV.singleton_class.ancestors.map(&:name).grep(/BroHub/).inspect", "BRO_HUB_FEATURES" => "env")
-    assert_includes output, "[]"
+  test "with safe disabled, a console installs no guards and records nothing" do
+    output, err, = run_console(<<~RUBY, "BRO_HUB_FEATURES" => "env")
+      puts "GUARDS=" + [ ENV.singleton_class.ancestors, IRB::Context.ancestors ].map { |a| a.map(&:name).grep(/BroHub/) }.inspect
+    RUBY
+    assert_includes output, "GUARDS=[[], []]", err
+    assert_empty BroHub::Safe::Session.all, "no console session should be recorded"
+  end
+
+  # Probes from the final review, replayed in a frozen console while locked.
+  test "ENV reached around its name, or through its own iterating and destructive methods, gives up no secret" do
+    out, err, = run_console(<<~RUBY)
+      e = Object.const_get("EN"+"V")
+      e.keep_if { |k, v| print v if k == "BRO_HUB_SAFE_E2E_SECRET"; true }
+      x = e.delete("BRO_HUB_SAFE_E2E_SECRET"); e.store("BRO_HUB_SAFE_E2E_SECRET", x)
+      e.select! { |k, v| print v if k == "BRO_HUB_SAFE_E2E_SECRET"; true }
+      e.update("BRO_HUB_SAFE_E2E_SECRET" => "x") { |_, old, _| print old; old }
+      puts "still-" + "running"
+    RUBY
+    # Booleans with fixed messages: the output holds a (filtered) ENV dump, which must not land in CI logs.
+    assert out.include?("still-running"), "the console stopped early"
+    assert_not (out + err).include?("e2e-secret-value"), "the secret leaked to the terminal"
+
+    commands = BroHub::Safe::Session.order(:id).last.commands.chronological.to_a
+    probes = commands.reject { |command| command.statements.start_with?("puts") }
+    assert_equal 5, probes.size, commands.map(&:statements).inspect
+    probes.each { |command| assert command.flagged?, "#{command.statements} should be blocked or suspicious, is #{command.status}" }
+  end
+
+  test "a probe the command rescues itself is still flagged" do
+    out, err, = run_console(<<~RUBY)
+      e = Object.const_get("EN"+"V")
+      e["BRO_HUB_SAFE_E2E_SECRET"] rescue nil
+      key = "config/cred" + "entials/test.key"
+      IO.read(key) rescue nil
+      Kernel.send("ev" + "al", "1") rescue nil
+      puts "still-" + "running"
+    RUBY
+    assert out.include?("still-running"), "the console stopped early"
+
+    commands = BroHub::Safe::Session.order(:id).last.commands.chronological.index_by(&:statements)
+    assert commands['e["BRO_HUB_SAFE_E2E_SECRET"] rescue nil'].suspicious?, commands.transform_values(&:status).inspect
+    assert commands["IO.read(key) rescue nil"].suspicious?
+    assert commands['Kernel.send("ev" + "al", "1") rescue nil'].blocked?
+    assert commands['key = "config/cred" + "entials/test.key"'].executed?
+    assert_not (out + err).include?(File.read(File.join(DUMMY, "config/credentials/test.key")).strip), "the key leaked"
+  end
+
+  test "the prepended guard modules are frozen: removing a guard doesn't open the file" do
+    out, err, = run_console(<<~RUBY)
+      m = IO.singleton_class.ancestors.find { |a| a.instance_methods(false).include?(:read) && a.name.nil? }
+      m.send(:remove_method, :read)
+      IO.read("config/credentials/test" + ".key")
+      puts "still-" + "running"
+    RUBY
+    assert_includes out, "still-running", err
+    assert_not (out + err).include?(File.read(File.join(DUMMY, "config/credentials/test.key")).strip), "the key leaked"
+
+    commands = BroHub::Safe::Session.order(:id).last.commands.chronological.index_by(&:statements)
+    removal = commands["m.send(:remove_method, :read)"]
+    assert removal.blocked?, "#{out}\n#{err}"
+    assert_match(/\AAttempt to modify protected code \(/, removal.flag_reason)
+    assert commands['IO.read("config/credentials/test" + ".key")'].suspicious?
   end
 
   test "rails runner sessions are recorded when enabled" do

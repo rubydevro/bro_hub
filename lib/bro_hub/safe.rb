@@ -50,7 +50,22 @@ module BroHub
         return unless executor.executing_user_command? && shield.protects?(resource)
         return if locations && !executor.from_console?(locations)
 
-        raise ProtectedResource.new(resource, detail)
+        stop!(ProtectedResource.new(resource, detail))
+      end
+
+      # Raises the error after flagging the command being run, so a command that rescues it is still flagged.
+      def stop!(error)
+        executor.report(error)
+        raise error
+      end
+
+      # Is this one of BroHub's own objects (a class or module, a guard, the configuration or a value in it)?
+      # Changing one from the console is tampering.
+      def protected_object?(object)
+        object = object.attached_object if object.is_a?(Class) && object.singleton_class?
+        owner = object.is_a?(Module) ? object : object.class
+        owner.name.to_s.start_with?("BroHub") || Guards.built.any? { |guard| guard.equal?(object) } ||
+          config.protected_values.any? { |value| value.equal?(object) }
       end
 
       # Subscribe with ActiveSupport::Notifications.subscribe(/\.bro_hub_safe\z/) to alert people.
@@ -71,10 +86,14 @@ module BroHub
       def lock_down!
         load_everything_before_freezing
         config.lock_down!
+        # Every module prepended into Ruby, Rails or IRB too: otherwise remove_method on one takes the guard out.
         [ Executor, Shield, Recorder, Supervisor, Validator, Validator::Validation, *Validator::VALIDATIONS,
           ParsedCommand, Terminal, Commands::Unlock, Commands::Lock, Guards::Guarded, Guards::SqlGuard,
-          Guards::EnvGuard, Guards::FileGuard, Guards::MethodGuard, Guards::ConstGuard, Guards::CredentialsGuard,
-          Guards::CredentialsGuard::Inspect, Guards::IrbContext ].each(&:freeze)
+          Guards::EnvGuard, Guards::EnvGuard::Guard, Guards::FileGuard, Guards::MethodGuard, Guards::ConstGuard,
+          Guards::ConstGuard::Lookup, Guards::ConstGuard::StringLookup, Guards::CredentialsGuard,
+          Guards::CredentialsGuard::Inspect, Guards::IrbContext, Guards::NetworkGuard, Guards::NetworkGuard::Connect,
+          Guards::NetworkGuard::Writes, Guards::NetworkGuard::SocketConnect, Cipher, Cipher::Raw,
+          *Guards.built, Guards.built, Guards ].each(&:freeze)
         [ BroHub.config.env, BroHub.config.cache, BroHub.config.apm, BroHub.config, self, BroHub ].each(&:freeze)
       end
 
@@ -82,6 +101,9 @@ module BroHub
         def load_everything_before_freezing
           Rails.autoloaders.main.eager_load_namespace(BroHub) if defined?(Rails) && Rails.respond_to?(:autoloaders)
           %i[ supervisor shield executor recorder validator ].each { |name| public_send(name) }
+          # Memoized now: their modules are frozen below.
+          Guards::NetworkGuard.send(:targets)
+          Cipher.send(:encryptor) if defined?(Rails) && Rails.application
           %i[ safe env cache apm ].each { |key| BroHub.config.public_send(key) }
           %i[ registry skull_data_uri styles ].each { |name| BroHub.public_send(name) }
         end

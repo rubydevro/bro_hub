@@ -19,11 +19,12 @@ module BroHub::Safe
         guard = Module.new
         guard.define_method(name) do |*args, **kwargs, &block|
           if BroHub::Safe.executor.executing_user_command? && BroHub::Safe.executor.from_console?(caller_locations(1, 1))
-            raise ForbiddenCommand, "Calling #{entry} is not allowed."
+            BroHub::Safe.stop!(ForbiddenCommand.new("Calling #{entry} is not allowed."))
           end
           super(*args, **kwargs, &block)
         end
         guard.send(visibility, name)
+        Guards.built << guard
         owner.prepend(guard)
       end
     end

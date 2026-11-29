@@ -12,7 +12,7 @@ module BroHub::Safe
           return unless BroHub::Safe.executor.executing_user_command? && BroHub::Safe.shield.protects?(:network)
           return unless protected?(host, port)
 
-          raise ProtectedResource.new(:network, "(#{host}:#{port})")
+          BroHub::Safe.stop!(ProtectedResource.new(:network, "(#{host}:#{port})"))
         end
 
         # Existing connection: look at who it is connected to.

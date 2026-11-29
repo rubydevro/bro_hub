@@ -12,6 +12,7 @@ module BroHub::Safe
       @console_path = console_path if console_path
       statements = Array(commands)
       command = run_as_system { BroHub::Safe.recorder.record_command(statements) }
+      previous, @current_command, @reported = @current_command, command, nil
 
       if (suspicion = validate(command, statements))
         flag(command, :suspicious, suspicion.message)
@@ -19,16 +20,40 @@ module BroHub::Safe
 
       begin
         execute_in_protected_mode(&block)
-      rescue ProtectedResource, ForbiddenCommand => error
-        flag(command, error.is_a?(ProtectedResource) ? :suspicious : :blocked, error.message)
+      rescue ForbiddenCommand => error
+        report(error) unless reported?(error)
         raise masked(error)
       rescue FrozenError => error
-        # Someone tried to alter a frozen BroHub::Safe class.
-        flag(command, :blocked, "Attempt to modify protected code: #{error.message}")
+        tampering = tampering_message(error)
+        flag(command, :blocked, tampering) if tampering
         raise masked(error)
       rescue => error
         raise masked(error)
       end
+    ensure
+      @current_command, @reported = previous, nil if command
+    end
+
+    # Flags the command being run for an attempt the runtime guards stopped, at the point they stop it: the
+    # command may rescue the error itself, and it is still flagged. ProtectedResource is suspicious, any other
+    # ForbiddenCommand blocked. Only the first attempt of a command is recorded (a later one only to escalate
+    # suspicious to blocked), so a loop of probes doesn't flood the trail.
+    def report(error)
+      command = @current_command or return
+      status = error.is_a?(ProtectedResource) ? :suspicious : :blocked
+      return if @reported && (@reported_status == :blocked || status == :suspicious)
+
+      @reported, @reported_status = error, status
+      flag(command, status, error.message)
+    end
+
+    # A suspicion found while the command runs (e.g. a constant built from a string), recorded like the
+    # validator's: the command keeps running.
+    def report_suspicion(reason)
+      command = @current_command or return
+      return if @reported || command.flagged?
+
+      flag(command, :suspicious, reason)
     end
 
     # Runs the block with the shield's protections on. The mode itself decides what is
@@ -71,6 +96,23 @@ module BroHub::Safe
       def flag(command, status, reason)
         run_as_system { BroHub::Safe.recorder.flag(command, status, reason) }
         Terminal.alert "#{status == :blocked ? 'blocked' : 'flagged for review'} - #{reason}"
+      end
+
+      def reported?(error)
+        @reported.equal?(error)
+      end
+
+      # A FrozenError is only tampering when what was frozen is BroHub's own (a class, a guard, the config). The
+      # message is fixed: FrozenError#message holds the receiver's inspect, which can be customer data.
+      def tampering_message(error)
+        receiver = error.receiver
+        "Attempt to modify protected code (#{describe(receiver)})" if BroHub::Safe.protected_object?(receiver)
+      rescue ArgumentError
+        nil # no receiver
+      end
+
+      def describe(receiver)
+        receiver.is_a?(Module) ? (receiver.name || "a BroHub guard") : receiver.class.name
       end
 
       def run_command(by_user)

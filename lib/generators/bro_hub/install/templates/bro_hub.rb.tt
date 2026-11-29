@@ -35,6 +35,10 @@ BroHub.configure do |config|
   # Nobody may review sessions until you say so. Who is signed in comes from config.current_user.
 <%= feature_line :safe, "config.safe.can_audit = ->(user) { user.try(:admin?) }" %>
   # config.safe.allow_self_audit = false
+  # Reviewers can't approve their own sessions, matched by the name they use at the console. That is what
+  # username_resolver returns (CONSOLE_USER, e.g. "jane"), not user_label (usually an email), so map it:
+  # until you do, self review isn't prevented and the SafeBro Rules page says so.
+  # config.safe.console_username = ->(user) { user.console_name }
 
   # Consoles started in these environments are recorded and guarded.
   # config.safe.protected_environments = %w[ production ]

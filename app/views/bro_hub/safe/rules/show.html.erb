@@ -8,6 +8,10 @@
      values.any? ? tag.div(safe_join(values.map { |value| tag.span(safe_rule(value), class: [ "bh-tag", tone ].compact.join(" "), style: "text-transform:none") }, " "), class: "bh-tags") : tag.span("none", class: "bh-cell-muted")
    } %>
 
+<% if @config.self_review_unguarded? %>
+  <div class="bh-alert bh-alert-error" id="self-review-warning">Self review isn't prevented yet: <code>console_username</code> isn't mapped, so a reviewer's hub name (<code>user_label</code>, usually an email) is compared with the console name (<code>CONSOLE_USER</code>, usually a login) and they never match. Set <code>config.safe.console_username = -&gt;(user) { user.console_name }</code> in config/initializers/bro_hub.rb.</div>
+<% end %>
+
 <div class="bh-split">
   <section class="bh-split-main">
     <h2 class="bh-h2">Locked until <code>unlock!</code></h2>
@@ -47,6 +51,7 @@
         <dt>Keep sessions</dt><dd><%= @config.retention ? distance_of_time_in_words(@config.retention) : "forever" %></dd>
         <dt>Keep flagged</dt><dd><%= @config.keep_flagged ? "yes, even past that" : "no" %></dd>
         <dt>Self review</dt><dd><%= @config.allow_self_audit ? "allowed" : "not allowed" %></dd>
+        <dt>Console names</dt><dd><%= @config.console_username_mapped? ? "mapped by console_username" : "not mapped (user_label is compared)" %></dd>
         <dt>Require SSL</dt><dd><%= BroHub.config.require_ssl ? "yes" : "no" %></dd>
       </dl>
     </section>

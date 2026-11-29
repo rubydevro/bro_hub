@@ -6,6 +6,10 @@ module BroHub::Safe
         return redirect_to safe_session_path(session), alert: "You can't review your own session."
       end
 
+      unless Review.statuses.key?(review_params[:status].to_s)
+        return redirect_to safe_session_path(session, filter_params), alert: "Choose approve or flag."
+      end
+
       review = session.reviews.new(review_params.merge(reviewer: safe_user_label))
       if review.save
         redirect_to next_path_after(session), notice: "Session ##{session.id} #{review.status}."
