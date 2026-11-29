@@ -1,0 +1,24 @@
+<% apm_styles %>
+<% bro_hub_crumb "Findings" %>
+<% findings = @data && @data["findings"] %>
+<%= bro_hub_hero eyebrow: "What to fix", title: (findings ? findings.size.to_s : "-"), subtitle: (params[:status] == "all" ? "findings" : "open findings"), tone: :amber,
+      lead: "Problems DeadBro keeps tracking, ranked by how much time they cost." %>
+<div class="bh-filters"><span><%= apm_chips(:status, %w[active all], params[:status] == "all" ? "all" : "active") %></span></div>
+<% if @error %>
+  <%= apm_error_notice(@error) %>
+<% elsif findings.empty? %>
+  <div class="bh-table-wrap"><div class="bh-empty">Nothing to fix right now.</div></div>
+<% else %>
+  <div class="bh-table-wrap"><div class="bh-table dbh-cols-findings">
+    <div class="bh-row is-head"><span>Finding</span><span>Kind</span><span>Status</span><span>Impact</span><span>Last seen</span></div>
+    <% findings.each do |f| %>
+      <div class="bh-row">
+        <span><span class="bh-cell-strong"><%= f["title"] %></span><% if f["recommendation"].present? %><br><span class="bh-cell-muted"><%= truncate(f["recommendation"], length: 180) %></span><% end %></span>
+        <span><%= apm_tag(f["kind"].to_s.humanize.downcase) %></span>
+        <span><%= apm_tag(f["status"].to_s.humanize.downcase, { "open" => "is-amber", "regressed" => "is-red", "resolved" => "is-green" }[f["status"]]) %></span>
+        <span><% if f["kind"] == "memory_heavy_endpoint" %><%= (f.dig("impact", "mb_per_day") || 0).to_f.round(1) %> MB/day<% else %><%= apm_ms(f["impact_ms_per_day"]) %>/day<% end %></span>
+        <span class="bh-cell-muted"><%= apm_time(f["last_seen_at"]) %></span>
+      </div>
+    <% end %>
+  </div></div>
+<% end %>

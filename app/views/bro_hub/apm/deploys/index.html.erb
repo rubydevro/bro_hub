@@ -1,0 +1,21 @@
+<% apm_styles %>
+<% bro_hub_crumb "Deploys" %>
+<%= bro_hub_hero eyebrow: "Releases", title: "Deploys", tone: :violet, lead: "Detected from the revision your app reports. Errors are counted per deploy." %>
+<% if @error %>
+  <%= apm_error_notice(@error) %>
+<% elsif @data["deploys"].empty? %>
+  <div class="bh-table-wrap"><div class="bh-empty">No deploys recorded yet.</div></div>
+<% else %>
+  <div class="bh-table-wrap"><div class="bh-table dbh-cols-deploys">
+    <div class="bh-row is-head"><span>Revision</span><span>Deployed</span><span>State</span><span>Errors</span><span>Per hour</span></div>
+    <% @data["deploys"].each do |d| %>
+      <div class="bh-row">
+        <span class="bh-cell-strong"><code><%= truncate(d["revision"].to_s, length: 24) %></code></span>
+        <span class="bh-cell-muted"><%= apm_time(d["deployed_at"]) %></span>
+        <span><%= d["finished"] ? apm_tag("replaced") : apm_tag("live", "is-green") %></span>
+        <span class="<%= "bh-tone-red" if d["error_count"].to_i.positive? %>"><%= apm_int(d["error_count"]) %></span>
+        <span class="bh-cell-muted"><%= d["errors_per_hour"] %></span>
+      </div>
+    <% end %>
+  </div></div>
+<% end %>

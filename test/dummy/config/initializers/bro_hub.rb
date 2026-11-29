@@ -1,11 +1,10 @@
 BroHub.configure do |config|
-  # BRO_HUB_FEATURES=safe,env picks the features; the default is every one but :apm, which needs the dead_bro gem
-  # and that isn't in the bundle yet.
+  # BRO_HUB_FEATURES=safe,env picks the features; the default is every one (dead_bro is in the bundle for :apm).
   config.features =
     if ENV["BRO_HUB_FEATURES"].present?
       ENV["BRO_HUB_FEATURES"].split(",").map(&:strip)
     else
-      %i[safe env cache]
+      %i[safe env cache apm]
     end
 
   config.safe.can_audit = ->(user) { user.can?(:audit) }
@@ -28,5 +27,8 @@ BroHub.configure do |config|
   config.cache.can_purge = ->(user) { user.can?(:cache_purge) }
   config.cache.can_flush = ->(user) { user.can?(:cache_flush) }
   config.cache.can_audit = ->(user) { user.can?(:cache_audit) }
+  # DeadBro: the pages read from a stubbed API in tests (WebMock), never the real one.
   config.apm.can_view = ->(user) { user.can?(:apm) }
+  config.apm.api_key = "test-app-key"
+  config.apm.base_url = ENV.fetch("DEAD_BRO_HUB_BASE_URL", "http://deadbro.test")
 end

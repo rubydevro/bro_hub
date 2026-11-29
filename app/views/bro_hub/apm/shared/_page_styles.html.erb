@@ -1,0 +1,15 @@
+<%# What the apm pages need on top of BroHub's shared styles. %>
+<style<%= %( nonce="#{content_security_policy_nonce}").html_safe if content_security_policy_nonce %>>
+.bh-main code { font: 500 .92em var(--bh-mono); color: var(--bh-text); overflow-wrap: anywhere; }
+.dbh-cols-endpoints { --cols: minmax(220px, 1.6fr) 90px 100px 90px 80px 90px; --min: 720px; }
+.dbh-cols-errors { --cols: minmax(220px, 1.6fr) 90px 150px 150px; --min: 680px; }
+.dbh-cols-queries { --cols: minmax(280px, 2.4fr) 90px 100px 100px 100px 100px; --min: 880px; }
+.dbh-cols-findings { --cols: minmax(240px, 2fr) 130px 110px 110px 150px; --min: 760px; }
+.dbh-cols-deploys { --cols: minmax(180px, 1.4fr) 150px 120px 100px 110px; --min: 680px; }
+.dbh-cols-top { --cols: minmax(220px, 1fr) 100px 100px; --min: 420px; }
+.dbh-sql { font: 500 12px/1.5 var(--bh-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bh-text); }
+.dbh-bars { display: block; margin-top: 8px; }
+.dbh-sub { margin: 4px 0 0; font: 400 12px var(--bh-mono); color: var(--bh-muted); }
+.bh-chip.is-on { border-color: var(--bh-violet); background: var(--bh-violet); }
+.dbh-search { display: flex; gap: 8px; }
+</style>

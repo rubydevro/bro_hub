@@ -1,0 +1,43 @@
+<% apm_styles %>
+<% bro_hub_crumb "Errors", "##{params[:id]}" %>
+<% content_for :bro_hub_crumb_actions do %><%= bro_hub_crumb_link "← All errors", apm_errors_path %><% end %>
+<% if @error %>
+  <%= bro_hub_hero eyebrow: "Exceptions", title: "Error ##{params[:id]}", tone: :red %>
+  <%= apm_error_notice(@error) %>
+<% else %>
+  <% e = @error_issue %>
+  <%= bro_hub_hero eyebrow: "Exception", title: e["exception_class"] || "Error", subtitle: "× #{apm_int(e["occurrences"])}", tone: :red, lead: e["message"] %>
+  <section class="bh-block">
+    <dl class="bh-dl">
+      <dt>Top frame</dt><dd><code><%= e["top_frame"].presence || "-" %></code></dd>
+      <dt>First seen</dt><dd><%= apm_time(e["first_seen_at"]) %></dd>
+      <dt>Last seen</dt><dd><%= apm_time(e["last_seen_at"]) %></dd>
+    </dl>
+  </section>
+  <section class="bh-block">
+    <div class="bh-block-head"><h2 class="bh-h2">Affected endpoints</h2></div>
+    <% if e["affected_endpoints"].blank? %>
+      <div class="bh-empty">No endpoint data for this error.</div>
+    <% else %>
+      <div class="bh-table-wrap"><div class="bh-table dbh-cols-top">
+        <div class="bh-row is-head"><span>Endpoint</span><span>Hits</span><span></span></div>
+        <% e["affected_endpoints"].each do |a| %>
+          <div class="bh-row"><span class="bh-cell-strong"><%= a["endpoint"] %></span><span><%= apm_int(a["hits"]) %></span><span></span></div>
+        <% end %>
+      </div></div>
+    <% end %>
+  </section>
+  <section class="bh-block">
+    <div class="bh-block-head"><h2 class="bh-h2">Recent occurrences</h2></div>
+    <% if e["recent_occurrences"].blank? %>
+      <div class="bh-empty">None available.</div>
+    <% else %>
+      <div class="bh-table-wrap"><div class="bh-table dbh-cols-errors">
+        <div class="bh-row is-head"><span>Request</span><span>Duration</span><span>When</span><span></span></div>
+        <% e["recent_occurrences"].each do |r| %>
+          <div class="bh-row"><span><span class="bh-cell-strong"><%= r["endpoint"] %></span><br><span class="bh-cell-muted"><%= r["path"] %></span></span><span><%= apm_ms(r["duration_ms"]) %></span><span class="bh-cell-muted"><%= apm_time(r["at"]) %></span><span></span></div>
+        <% end %>
+      </div></div>
+    <% end %>
+  </section>
+<% end %>

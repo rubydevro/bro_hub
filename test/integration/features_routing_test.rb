@@ -19,8 +19,7 @@ class FeaturesRoutingTest < ActionDispatch::IntegrationTest
   end
 
   test "signed out gets 403 everywhere" do
-    # /hub/apm joins this list once the apm feature is on in the dummy app.
-    [ "/hub", "/hub/env", "/hub/safe", "/hub/cache", "/hub/audit" ].each do |path|
+    [ "/hub", "/hub/env", "/hub/safe", "/hub/cache", "/hub/apm", "/hub/audit" ].each do |path|
       get path
       assert_response :forbidden, path
     end
@@ -38,5 +37,6 @@ class FeaturesRoutingTest < ActionDispatch::IntegrationTest
     assert_equal "/hub/safe", BroHub::Engine.routes.url_helpers.safe_root_path(script_name: "/hub")
     assert_equal "/hub/env", BroHub::Engine.routes.url_helpers.env_root_path(script_name: "/hub")
     assert_equal "/hub/cache", BroHub::Engine.routes.url_helpers.cache_root_path(script_name: "/hub")
+    assert_equal "/hub/apm", BroHub::Engine.routes.url_helpers.apm_root_path(script_name: "/hub")
   end
 end

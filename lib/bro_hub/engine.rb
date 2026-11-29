@@ -9,10 +9,18 @@ module BroHub
 
         begin
           require_dead_bro
-        rescue LoadError
+        rescue LoadError => error
+          # Only the gem itself being absent is a missing dependency. A LoadError raised inside an installed
+          # dead_bro is a real bug and must not be disguised.
+          raise unless error.path == "dead_bro"
+
           raise BroHub::MissingDependency,
             %(BroHub's apm feature needs the dead_bro gem. Add gem "dead_bro" to your Gemfile, or remove :apm from config.features.)
         end
+
+        # These reference ::DeadBro, so they load only once the gem is known to be there.
+        require "bro_hub/apm/api"
+        require "bro_hub/apm/local_status"
       end
 
       def require_dead_bro

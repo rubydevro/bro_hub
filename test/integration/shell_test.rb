@@ -31,10 +31,11 @@ class ShellTest < ActionDispatch::IntegrationTest
   test "the sidebar lists every section the person may see, in order, with links under the hub" do
     sign_in_as "admin"
     get "/hub/env"
-    assert_equal [ "SafeBro · audit", "EnvBro · config", "CacheBro · cache", "Bro Hub" ], css_select(".bh-group-label").map(&:text)
+    assert_equal [ "SafeBro · audit", "EnvBro · config", "DeadBro · performance", "CacheBro · cache", "Bro Hub" ], css_select(".bh-group-label").map(&:text)
     assert_select "a.bh-nav[href='/hub/safe']", /Sessions/
     assert_select "a.bh-nav[href='/hub/env']"
     assert_select "a.bh-nav[href='/hub/cache']"
+    assert_select "a.bh-nav[href='/hub/apm']"
   end
 
   test "sections are hidden from people who may not use them" do
@@ -43,6 +44,7 @@ class ShellTest < ActionDispatch::IntegrationTest
     assert_select ".bh-group-label", text: "EnvBro · config"
     assert_select ".bh-group-label", text: "SafeBro · audit", count: 0
     assert_select ".bh-group-label", text: "CacheBro · cache", count: 0
+    assert_select ".bh-group-label", text: "DeadBro · performance", count: 0
   end
 
   test "a feature refuses people its config doesn't let in, even by URL" do

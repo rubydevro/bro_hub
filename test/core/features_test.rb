@@ -19,9 +19,18 @@ class BroHub::FeaturesTest < ActiveSupport::TestCase
   test "apm without dead_bro fails with an instruction" do
     # Minitest 6 no longer ships minitest/mock, so swap the singleton method by hand.
     BroHub::Engine.singleton_class.alias_method :original_require_dead_bro, :require_dead_bro
-    BroHub::Engine.define_singleton_method(:require_dead_bro) { raise LoadError }
+    BroHub::Engine.define_singleton_method(:require_dead_bro) { raise LoadError.new("cannot load such file -- dead_bro").tap { |e| e.define_singleton_method(:path) { "dead_bro" } } }
     error = assert_raises(BroHub::MissingDependency) { BroHub::Engine.check_dependencies!([ :apm ]) }
     assert_equal %(BroHub's apm feature needs the dead_bro gem. Add gem "dead_bro" to your Gemfile, or remove :apm from config.features.), error.message
+  ensure
+    BroHub::Engine.singleton_class.alias_method :require_dead_bro, :original_require_dead_bro
+  end
+
+  test "a LoadError raised inside an installed dead_bro is not reported as a missing gem" do
+    BroHub::Engine.singleton_class.alias_method :original_require_dead_bro, :require_dead_bro
+    BroHub::Engine.define_singleton_method(:require_dead_bro) { raise LoadError.new("cannot load such file -- something_else").tap { |e| e.define_singleton_method(:path) { "something_else" } } }
+    error = assert_raises(LoadError) { BroHub::Engine.check_dependencies!([ :apm ]) }
+    assert_equal "something_else", error.path
   ensure
     BroHub::Engine.singleton_class.alias_method :require_dead_bro, :original_require_dead_bro
   end

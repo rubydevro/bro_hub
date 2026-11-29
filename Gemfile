@@ -5,6 +5,12 @@ gemspec
 
 gem "puma"
 
+# The apm feature needs it (a host app that turns :apm on brings its own); not a gemspec dependency.
+gem "dead_bro", group: %i[development test]
+
+# Stubs DeadBro's API in the apm tests.
+gem "webmock", group: :test
+
 # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
 gem "rubocop-rails-omakase", require: false
 

@@ -1,0 +1,47 @@
+<% apm_styles %>
+<% bro_hub_crumb "Status" %>
+<% l = @local %>
+<% problem = l[:enabled] == false || !l[:api_key_set] || l[:sending_paused_until] || l.dig(:circuit_breaker, :state).to_s == "open" || @error&.kind == :unauthorized %>
+<%= bro_hub_hero eyebrow: "The gem, in this process", title: (problem ? "Needs attention" : "Healthy"), tone: (problem ? :amber : :green),
+      lead: "Whether dead_bro is on, sending and in sync with DeadBro, and the settings DeadBro hands it." %>
+
+<% if @error %><%= apm_error_notice(@error) %><% end %>
+
+<div class="bh-split">
+  <div class="bh-split-main">
+    <section class="bh-block">
+      <div class="bh-block-head"><h2 class="bh-h2">In this app</h2></div>
+      <dl class="bh-dl">
+        <dt>dead_bro version</dt><dd><%= l[:gem_version] %></dd>
+        <dt>Tracking</dt><dd><%= apm_yes_no(l[:enabled], yes: "enabled", no: "disabled") %></dd>
+        <dt>API key</dt><dd><%= l[:api_key_set] ? apm_tag("set", "is-green") : apm_tag("missing", "is-red") %></dd>
+        <dt>Sending to</dt><dd><code><%= l[:endpoint] %></code></dd>
+        <dt>Rails env</dt><dd><%= l[:environment] || "-" %></dd>
+        <dt>Deploy revision</dt><dd><code><%= l[:deploy_revision] || "-" %></code></dd>
+        <dt>Paused until</dt><dd><%= l[:sending_paused_until] ? "#{l[:sending_paused_until]} (account limit reached)" : "not paused" %></dd>
+        <dt>Settings received</dt><dd><%= apm_time(l[:settings_received_at]) %></dd>
+        <dt>Last heartbeat</dt><dd><%= apm_time(l[:last_heartbeat_at]) %></dd>
+        <dt>Circuit breaker</dt>
+        <dd><% if (cb = l[:circuit_breaker]) %><%= apm_tag(cb[:state].to_s, cb[:state].to_s == "closed" ? "is-green" : "is-red") %> <span class="bh-cell-muted"><%= cb[:failures] %> failures · last success <%= apm_time(cb[:last_success_at]) %></span><% else %>-<% end %></dd>
+        <dt>Dropped payloads</dt><dd><%= apm_int(l[:dropped_payloads]) %> <span class="bh-cell-muted">(queue full)</span></dd>
+        <dt>Unserializable</dt><dd><%= apm_int(l[:unserializable_payloads]) %></dd>
+      </dl>
+    </section>
+  </div>
+  <div class="bh-split-aside">
+    <section class="bh-block">
+      <div class="bh-block-head"><h2 class="bh-h2">From DeadBro</h2></div>
+      <% if @remote %>
+        <dl class="bh-dl">
+          <dt>Last gem version seen</dt><dd><%= @remote["gem_version"] || "-" %></dd>
+          <dt>Settings changed</dt><dd><%= apm_time(@remote["settings_updated_at"]) %></dd>
+          <% @remote["settings"].each do |key, value| %>
+            <dt><%= key %></dt><dd><%= value.is_a?(Hash) || value.is_a?(Array) ? (value.blank? ? "-" : value.to_json) : value.to_s %></dd>
+          <% end %>
+        </dl>
+      <% else %>
+        <div class="bh-empty">Not available.</div>
+      <% end %>
+    </section>
+  </div>
+</div>

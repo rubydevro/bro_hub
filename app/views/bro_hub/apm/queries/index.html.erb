@@ -1,0 +1,37 @@
+<% apm_styles %>
+<% bro_hub_crumb "SQL queries" %>
+<%= bro_hub_hero eyebrow: "Database", title: "SQL queries", tone: :violet,
+      lead: "Normalized statements (values replaced by ?), ranked across all requests." %>
+<div class="bh-filters">
+  <%= form_with url: apm_queries_path, method: :get, class: "dbh-search" do %>
+    <%= hidden_field_tag :window, params[:window] if params[:window].present? %>
+    <%= hidden_field_tag :sort, params[:sort] if params[:sort].present? %>
+    <%= search_field_tag :search, params[:search], placeholder: "table or keyword", class: "bh-input" %>
+    <%= submit_tag "Search", name: nil, class: "bh-chip" %>
+  <% end %>
+  <span><%= apm_chips(:window, %w[24h 7d 30d], @data&.fetch("window", nil) || "7d") %></span>
+  <span><%= apm_chips(:sort, %w[total_time executions p95 max], @data&.fetch("sort", nil) || "total_time", label_for: ->(s) { s.humanize.downcase }) %></span>
+</div>
+<% if @error %>
+  <%= apm_error_notice(@error) %>
+<% elsif @data["queries"].empty? %>
+  <div class="bh-table-wrap"><div class="bh-empty">No queries match.</div></div>
+<% else %>
+  <div class="bh-table-wrap"><div class="bh-table dbh-cols-queries">
+    <div class="bh-row is-head"><span>Statement</span><span>Runs</span><span>Total</span><span>Avg</span><span>Max</span><span>p95 request</span></div>
+    <% @data["queries"].each do |q| %>
+      <div class="bh-row">
+        <span><span class="dbh-sql"><%= truncate(q["sql"].to_s, length: 400) %></span><br>
+          <%= apm_tag(q["query_type"]) if q["query_type"].present? %>
+          <% Array(q["tables"]).first(4).each do |table| %><%= apm_tag(table) %><% end %>
+          <%= apm_tag("#{q["n_plus_one_requests"]} N+1", "is-amber") if q["n_plus_one_requests"].to_i.positive? %></span>
+        <span><%= apm_int(q["executions"]) %></span>
+        <span><%= apm_ms(q["total_duration_ms"]) %></span>
+        <span><%= apm_ms(q["avg_duration_ms"]) %></span>
+        <span class="bh-cell-muted"><%= apm_ms(q["max_duration_ms"]) %></span>
+        <span class="bh-cell-muted"><%= apm_ms(q["p95_request_ms"]) %></span>
+      </div>
+    <% end %>
+  </div></div>
+  <%= apm_pager(@data["queries"].size, BroHub::Apm::QueriesController::PER_PAGE, @offset) %>
+<% end %>

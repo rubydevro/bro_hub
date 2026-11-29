@@ -1,0 +1,59 @@
+<% apm_styles %>
+<% bro_hub_crumb "Overview" %>
+<% o = @overview %>
+<% stats = o && o["stats_24h"] %>
+<% if @error %>
+  <%= bro_hub_hero eyebrow: "DeadBro", title: "Overview", tone: :violet, lead: "The last 24 hours of this app, from DeadBro." %>
+  <%= apm_error_notice(@error) %>
+<% else %>
+  <%= bro_hub_hero eyebrow: "#{o.dig("application", "name")} · #{o.dig("application", "environment")}",
+        title: stats ? apm_int(stats["total_requests"]) : "-", subtitle: "requests in 24h", tone: :violet,
+        lead: (o["last_request_at"] ? safe_join([ "Last request seen ", apm_time(o["last_request_at"]), "." ]) : "DeadBro has not received a request from this app yet."),
+        stats: stats ? [
+          [ apm_pct(stats["error_rate_pct"]), "error rate", apm_error_rate_tone(stats["error_rate_pct"]) ],
+          [ apm_int(stats["error_count"]), "errors" ],
+          [ apm_pct(stats["slow_rate_pct"]), "slow requests", (:amber if stats["slow_rate_pct"].to_f >= 10) ],
+          [ apm_int(o["active_findings"]), "open findings", (:amber if o["active_findings"].to_i.positive?) ]
+        ] : [] %>
+
+  <% unless stats %>
+    <div class="bh-alert bh-alert-error">Request statistics are temporarily unavailable from DeadBro.</div>
+  <% end %>
+
+  <section class="bh-block">
+    <div class="bh-block-head"><h2 class="bh-h2">Throughput, per hour</h2></div>
+    <%= apm_bars((o["hourly"] || []).map { |b| b["calls"] }) %>
+    <p class="dbh-sub">p95 response time per hour</p>
+    <%= apm_bars((o["hourly"] || []).map { |b| b["p95_ms"] }, tone: "var(--bh-amber)") %>
+  </section>
+
+  <section class="bh-block">
+    <div class="bh-block-head">
+      <h2 class="bh-h2">Slowest endpoints (7 days)</h2>
+      <%= link_to "All endpoints →", apm_endpoints_path, class: "bh-link-quiet" %>
+    </div>
+    <% if o["slowest_endpoints"].blank? %>
+      <div class="bh-empty">No endpoints with enough samples yet.</div>
+    <% else %>
+      <div class="bh-table-wrap"><div class="bh-table dbh-cols-top">
+        <div class="bh-row is-head"><span>Endpoint</span><span>Mean</span><span>Samples</span></div>
+        <% o["slowest_endpoints"].each do |e| %>
+          <div class="bh-row"><span class="bh-cell-strong"><%= e["name"] %></span><span><%= apm_ms(e["mean_duration_ms"]) %></span><span class="bh-cell-muted"><%= apm_int(e["samples"]) %></span></div>
+        <% end %>
+      </div></div>
+    <% end %>
+  </section>
+
+  <section class="bh-block">
+    <div class="bh-block-head"><h2 class="bh-h2">Latest deploy</h2><%= link_to "All deploys →", apm_deploys_path, class: "bh-link-quiet" %></div>
+    <% if (d = o["latest_deploy"]) %>
+      <dl class="bh-dl">
+        <dt>Revision</dt><dd><code><%= d["revision"] %></code></dd>
+        <dt>Deployed</dt><dd><%= apm_time(d["deployed_at"]) %></dd>
+        <dt>Errors since</dt><dd><%= apm_int(d["error_count"]) %></dd>
+      </dl>
+    <% else %>
+      <div class="bh-empty">No deploys recorded.</div>
+    <% end %>
+  </section>
+<% end %>

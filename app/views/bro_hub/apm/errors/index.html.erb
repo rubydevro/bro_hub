@@ -1,0 +1,22 @@
+<% apm_styles %>
+<% bro_hub_crumb "Errors" %>
+<%= bro_hub_hero eyebrow: "Exceptions", title: (@data ? apm_int(@data["total"]) : "-"), subtitle: "distinct errors", tone: :red,
+      lead: "Grouped by fingerprint, most recently seen first." %>
+<% if @error %>
+  <%= apm_error_notice(@error) %>
+<% elsif @data["errors"].empty? %>
+  <div class="bh-table-wrap"><div class="bh-empty">No errors recorded. Nice.</div></div>
+<% else %>
+  <div class="bh-table-wrap"><div class="bh-table dbh-cols-errors">
+    <div class="bh-row is-head"><span>Error</span><span>Count</span><span>First seen</span><span>Last seen</span></div>
+    <% @data["errors"].each do |e| %>
+      <%= link_to apm_error_path(e["id"]), class: "bh-row" do %>
+        <span><span class="bh-cell-strong"><%= e["exception_class"] || "Error" %></span><br><span class="bh-cell-muted"><%= truncate(e["message"].to_s, length: 140) %></span></span>
+        <span><%= apm_int(e["occurrences"]) %></span>
+        <span class="bh-cell-muted"><%= apm_time(e["first_seen_at"]) %></span>
+        <span class="bh-cell-muted"><%= apm_time(e["last_seen_at"]) %></span>
+      <% end %>
+    <% end %>
+  </div></div>
+  <%= apm_pager(@data["errors"].size, BroHub::Apm::ErrorsController::PER_PAGE, @offset) %>
+<% end %>

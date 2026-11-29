@@ -1,0 +1,3 @@
+<% bro_hub_crumb "Errors", "Not found" %>
+<% content_for :bro_hub_crumb_actions do %><%= bro_hub_crumb_link "← All errors", apm_errors_path %><% end %>
+<%= bro_hub_hero eyebrow: "Exceptions", title: "Not found", tone: :red, lead: "DeadBro has no such error for this app." %>

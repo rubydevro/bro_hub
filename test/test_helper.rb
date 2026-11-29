@@ -4,6 +4,9 @@ ENV["RAILS_ENV"] = "test"
 require_relative "../test/dummy/config/environment"
 require "rails/test_help"
 require "bro_hub/testing"
+require "webmock/minitest"
+
+WebMock.disable_net_connect!
 
 # The audit table, created fresh on every run (cheap with SQLite).
 BroHub::Testing.load_schema
@@ -126,7 +129,59 @@ module RedisCacheTesting
   end
 end
 
+# For the apm feature's tests: the DeadBro API is stubbed (WebMock), never reached.
+module ApmFixtures
+  BASE = "http://deadbro.test/api/v1/hub".freeze
+
+  # With REDIS_URL, Rails.cache is a real store and the API client caches responses in it: start every test empty.
+  def self.included(base)
+    base.setup { Rails.cache.clear }
+  end
+
+  def stub_hub(path, body = {}, status: 200, query: nil)
+    stub = stub_request(:get, "#{BASE}/#{path}")
+    stub = stub.with(query: query) if query
+    stub.with(headers: { "Authorization" => "Bearer test-app-key" })
+      .to_return(status: status, body: body.is_a?(String) ? body : body.to_json, headers: { "Content-Type" => "application/json" })
+  end
+
+  def overview_body(stats: { "total_requests" => 12_345, "error_count" => 61, "error_rate_pct" => 0.5, "slow_count" => 100, "slow_rate_pct" => 0.8 })
+    {
+      "application" => { "id" => 1, "name" => "Shop", "environment" => "production", "gem_version" => "0.2.34" },
+      "last_request_at" => 2.minutes.ago.iso8601,
+      "stats_24h" => stats,
+      "hourly" => [ { "at" => 1.hour.ago.iso8601, "calls" => 100, "errors" => 1, "p50_ms" => 20.0, "p95_ms" => 180.5 },
+                    { "at" => Time.current.iso8601, "calls" => 300, "errors" => 3, "p50_ms" => 22.0, "p95_ms" => 210.0 } ],
+      "slowest_endpoints" => [ { "id" => 1, "name" => "ReportsController#show", "mean_duration_ms" => 1840.0, "samples" => 12 } ],
+      "open_errors_24h" => 4, "active_findings" => 2,
+      "latest_deploy" => { "revision" => "abc1234", "deployed_at" => 3.hours.ago.iso8601, "error_count" => 7 }
+    }
+  end
+
+  # Swaps Rails.cache for the block (the test env uses a null store, or Redis).
+  def with_rails_cache(store)
+    original = Rails.method(:cache)
+    Rails.singleton_class.silence_redefinition_of_method(:cache)
+    Rails.define_singleton_method(:cache) { store }
+    yield
+  ensure
+    Rails.singleton_class.silence_redefinition_of_method(:cache)
+    Rails.define_singleton_method(:cache, original)
+  end
+
+  # Sets BroHub.config.apm values for the block, then puts them back.
+  def with_apm_config(**values)
+    config = BroHub.config.apm
+    originals = values.keys.index_with { |name| config.public_send(name) }
+    values.each { |name, value| config.public_send(:"#{name}=", value) }
+    yield
+  ensure
+    originals.each { |name, value| config.public_send(:"#{name}=", value) }
+  end
+end
+
 class ActiveSupport::TestCase
+  include ApmFixtures
   setup { BroHub::AuditEvent.delete_all }
   include SafeTesting
 

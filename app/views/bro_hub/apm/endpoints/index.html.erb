@@ -1,0 +1,27 @@
+<% apm_styles %>
+<% bro_hub_crumb "Endpoints" %>
+<%= bro_hub_hero eyebrow: "Performance", title: "Endpoints", tone: :violet,
+      lead: "Controller actions and jobs, ranked. Window and ranking are yours to change." %>
+<div class="bh-filters">
+  <span><%= apm_chips(:window, %w[1h 24h 7d 30d], @data&.fetch("window", nil) || "24h") %></span>
+  <span><%= apm_chips(:sort, %w[mean_duration error_rate slow_count n_plus_one cpu_heavy], @data&.fetch("sort", nil) || "mean_duration", label_for: ->(s) { s.humanize.downcase }) %></span>
+</div>
+<% if @error %>
+  <%= apm_error_notice(@error) %>
+<% elsif @data["endpoints"].empty? %>
+  <div class="bh-table-wrap"><div class="bh-empty">No requests in this window.</div></div>
+<% else %>
+  <div class="bh-table-wrap"><div class="bh-table dbh-cols-endpoints">
+    <div class="bh-row is-head"><span>Endpoint</span><span>Requests</span><span>Mean</span><span>Errors</span><span>Slow</span><span>N+1</span></div>
+    <% @data["endpoints"].each do |e| %>
+      <div class="bh-row">
+        <span class="bh-cell-strong"><%= e["name"] %></span>
+        <span><%= apm_int(e["requests"]) %></span>
+        <span><%= apm_ms(e["mean_duration_ms"]) %></span>
+        <span class="<%= "bh-tone-#{apm_error_rate_tone(e["error_rate_pct"])}" %>"><%= apm_pct(e["error_rate_pct"]) %></span>
+        <span class="bh-cell-muted"><%= apm_int(e["slow_count"]) %></span>
+        <span class="bh-cell-muted"><%= apm_int(e["n_plus_one_count"]) %></span>
+      </div>
+    <% end %>
+  </div></div>
+<% end %>
