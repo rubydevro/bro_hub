@@ -8,6 +8,51 @@ require "bro_hub/testing"
 # The audit table, created fresh on every run (cheap with SQLite).
 BroHub::Testing.load_schema
 
+# For the cache feature's tests that need a real Redis cache store (the dummy app only has one when REDIS_URL is
+# set, see test/dummy/config/environments/test.rb): skips them with a message otherwise, and gives each test an
+# empty namespace plus a key outside it that nothing may touch.
+module RedisCacheTesting
+  FOREIGN_KEY = "bro_hub_test_foreign:untouchable".freeze
+
+  def self.included(base)
+    base.setup do
+      skip "needs Redis: set REDIS_URL (CI uses redis://localhost:6379/15)" unless ENV["REDIS_URL"].present?
+      skip "needs the cache feature" unless BroHub.feature?(:cache)
+
+      Rails.cache.clear # only the namespace
+      raw_redis { |redis| redis.set(FOREIGN_KEY, "keep me") }
+    end
+    base.teardown { raw_redis { |redis| redis.del(FOREIGN_KEY) } if ENV["REDIS_URL"].present? }
+  end
+
+  def raw_redis(&)
+    Rails.cache.redis.then(&)
+  end
+
+  def foreign_key_alive?
+    raw_redis { |redis| redis.get(FOREIGN_KEY) } == "keep me"
+  end
+
+  # Writes keys to the cache the way the app would.
+  def seed(*keys, **options)
+    keys.each { |key| Rails.cache.write(key, "value of #{key}", **options) }
+  end
+
+  def store
+    BroHub::Cache.store
+  end
+
+  # Sets BroHub.config.cache values for the block, then puts them back.
+  def with_cache_config(**values)
+    config = BroHub.config.cache
+    originals = values.keys.index_with { |name| config.public_send(name) }
+    values.each { |name, value| config.public_send(:"#{name}=", value) }
+    yield
+  ensure
+    originals.each { |name, value| config.public_send(:"#{name}=", value) }
+  end
+end
+
 class ActiveSupport::TestCase
   setup { BroHub::AuditEvent.delete_all }
 

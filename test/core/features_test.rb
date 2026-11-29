@@ -79,7 +79,7 @@ class BroHub::FeaturesTest < ActiveSupport::TestCase
   end
 
   test "a feature's audit rows follow its top permission, except apm, which keeps none" do
-    { safe: :can_audit=, env: :can_review=, cache: :can_view_keys= }.each do |key, setter|
+    { safe: :can_audit=, env: :can_review=, cache: :can_audit= }.each do |key, setter|
       config = BroHub.config.public_send(key).class.new
       config.public_send(setter, ->(_user) { true })
       assert config.allows_any?(Object.new), key

@@ -30,6 +30,12 @@ module BroHub
       app.config.filter_parameters += %i[secret_value proposed_file base_file proposed_enc base_enc]
     end
 
+    # The reason people type for a cache action is never worth logging. After the host's initializers, so
+    # config.features is already set.
+    initializer "bro_hub.cache_filter_parameters", after: "bro_hub.features" do |app|
+      app.config.filter_parameters += %i[reason] if BroHub.feature?(:cache)
+    end
+
     # Credentials are read at boot, so this is when a merged proposal takes effect.
     config.after_initialize do
       BroHub::Env::Deployments.track if BroHub.feature?(:env)

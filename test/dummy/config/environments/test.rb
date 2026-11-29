@@ -20,7 +20,14 @@ Rails.application.configure do
 
   # Show full error reports.
   config.consider_all_requests_local = true
-  config.cache_store = :null_store
+  # BroHub's cache feature needs a real Redis (db 15 in CI), namespaced like a host app should. Without REDIS_URL
+  # the cache tests skip and everything else keeps the null store.
+  config.cache_store =
+    if ENV["REDIS_URL"].present?
+      [ :redis_cache_store, { url: ENV["REDIS_URL"], namespace: "bro_hub_dummy" } ]
+    else
+      :null_store
+    end
 
   # Render exception templates for rescuable exceptions and raise for other exceptions.
   config.action_dispatch.show_exceptions = :rescuable

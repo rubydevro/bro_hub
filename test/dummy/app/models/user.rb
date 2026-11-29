@@ -11,7 +11,13 @@ class User
     "updater" => %i[ update ],
     "developer" => %i[ create update destroy ],
     "reviewer" => %i[ review ],
-    "nobody" => []
+    "nobody" => [],
+    # CacheBro roles, one permission each (the higher ones include the lower ones).
+    "cache_viewer" => %i[ cache_view_keys ],
+    "cache_developer" => %i[ cache_view_keys cache_view_values cache_delete ],
+    "cache_lead" => %i[ cache_purge ],
+    "cache_flusher" => %i[ cache_flush ],
+    "cache_auditor" => %i[ cache_audit ]
   }.freeze
   ROLES = PERMISSIONS.keys.freeze
 

@@ -15,6 +15,12 @@ BroHub.configure do |config|
   config.env.can_destroy = ->(user) { user.can?(:destroy) }
   config.env.can_review = ->(user) { user.can?(:review) }
   config.env.can_reveal = ->(user) { user.can?(:reveal) }
-  config.cache.can_view_keys = ->(user) { user.can?(:cache) }
+  # CacheBro: the permission names are prefixed so the roles don't collide with the other features' roles.
+  config.cache.can_view_keys = ->(user) { user.can?(:cache_view_keys) }
+  config.cache.can_view_values = ->(user) { user.can?(:cache_view_values) }
+  config.cache.can_delete = ->(user) { user.can?(:cache_delete) }
+  config.cache.can_purge = ->(user) { user.can?(:cache_purge) }
+  config.cache.can_flush = ->(user) { user.can?(:cache_flush) }
+  config.cache.can_audit = ->(user) { user.can?(:cache_audit) }
   config.apm.can_view = ->(user) { user.can?(:apm) }
 end
