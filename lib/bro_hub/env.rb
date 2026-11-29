@@ -23,12 +23,14 @@ module BroHub
       Psych::SyntaxError
     ].freeze
 
-    # The sidebar items of this feature's section, relative to <mount>/env.
+    # The sidebar items of this feature's section, relative to <mount>/env. Review and the audit log need the review
+    # permission, so people who may only propose don't see links that answer 403.
+    REVIEWERS = ->(user) { BroHub.config.env.allows?(user, :review) }
     SIDEBAR_ITEMS = [
       { label: "Environments", path: "/" },
       { label: "Propose a change", path: "/proposal/new" },
-      { label: "Review", path: "/review/new", match: %r{\A/review} },
-      { label: "Audit log", path: "/audit" }
+      { label: "Review", path: "/review/new", match: %r{\A/review}, visible_to: REVIEWERS },
+      { label: "Audit log", path: "/audit", visible_to: REVIEWERS }
     ].freeze
   end
 end

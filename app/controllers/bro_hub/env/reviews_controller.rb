@@ -28,7 +28,7 @@ module BroHub::Env
     # The encrypted files travel back with the form, so the server never stores them.
     def reveal
       @proposed_enc = params[:proposed_enc].to_s
-      @base_enc = params[:base_enc].presence
+      @base_enc = params[:base_enc].to_s.presence
       [ @proposed_enc, @base_enc ].each { |text| check_size!("The file", text) }
       build_diff
 

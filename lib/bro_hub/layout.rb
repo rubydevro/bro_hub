@@ -1,9 +1,6 @@
 module BroHub
-  # Include in a Bro gem's controller to render inside the shared shell:
-  #
-  #   class SafeBro::ApplicationController < ...
-  #     include BroHub::Layout
-  #     bro_hub_section :safe_bro
+  # Renders a controller inside the shared shell (included through BroHub::ControllerBase). A feature's controllers
+  # name their sidebar section with BroHub::FeatureController's bro_hub_feature, e.g. `bro_hub_feature :safe`.
   module Layout
     extend ActiveSupport::Concern
 

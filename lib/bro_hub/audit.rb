@@ -1,7 +1,7 @@
 module BroHub
-  # The one place every Bro gem writes its audit trail.
+  # The one place every feature writes its audit trail.
   #
-  #   BroHub::Audit.record(source: :cache_bro, event: :keys_purged, user: "jane@example.com",
+  #   BroHub::Audit.record(source: :cache, event: :keys_purged, user: "jane@example.com",
   #     context: "Rails.cache", target: "posts/*", count: 12, reason: "stale", sample: [ "posts/1" ])
   #
   # Never put secrets in it: keys, patterns and names, never values. It fails closed: when the row can't be

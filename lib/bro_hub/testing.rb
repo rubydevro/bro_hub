@@ -1,7 +1,7 @@
 require "bro_hub"
 
 module BroHub
-  # For the test suites of Bro gems (and apps): creates BroHub's tables in the test database.
+  # For host apps' test suites: creates BroHub's tables in the test database.
   #
   #   # test_helper.rb, after loading the Rails environment
   #   require "bro_hub/testing"

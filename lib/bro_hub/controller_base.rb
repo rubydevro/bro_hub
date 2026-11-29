@@ -1,10 +1,7 @@
 module BroHub
-  # Include in every Bro controller base (BroHub's own, and each gem's ApplicationController). It holds
-  # what must be right for *any* host app, so a clash with the host's ApplicationController is fixed once, here:
-  #
-  #   class SafeBro::ApplicationController < SafeBro.config.parent_controller.constantize
-  #     include BroHub::ControllerBase
-  #     bro_hub_section :safe_bro
+  # Included by BroHub::ApplicationController, which every feature's controllers inherit from (through
+  # BroHub::FeatureController). It holds what must be right for *any* host app, so a clash with the host's
+  # ApplicationController is fixed once, here.
   module ControllerBase
     extend ActiveSupport::Concern
 

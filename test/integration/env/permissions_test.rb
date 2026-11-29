@@ -101,4 +101,18 @@ class PermissionsTest < ActionDispatch::IntegrationTest
     get "/hub/env/proposal/new"
     assert_response :forbidden
   end
+
+  test "people who may only propose don't see Review or Audit log in the sidebar" do
+    sign_in_as "developer"
+    get "/hub/env"
+    assert_response :success
+    assert_select "a.bh-nav[href='/hub/env/proposal/new']"
+    assert_select "a.bh-nav[href='/hub/env/review/new']", count: 0
+    assert_select "a.bh-nav[href='/hub/env/audit']", count: 0
+
+    sign_in_as "reviewer"
+    get "/hub/env"
+    assert_select "a.bh-nav[href='/hub/env/review/new']"
+    assert_select "a.bh-nav[href='/hub/env/audit']"
+  end
 end

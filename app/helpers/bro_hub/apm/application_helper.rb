@@ -27,11 +27,18 @@ module BroHub::Apm
       when nil, "" then nil
       when Time, ActiveSupport::TimeWithZone then value
       when Numeric then Time.at(value)
-      else Time.zone.parse(value.to_s)
+      else parse_api_time(value)
       end
       return content_tag(:span, "-", class: "bh-cell-muted") unless time
 
       content_tag(:span, "#{time_ago_in_words(time)} ago", title: time.utc.iso8601)
+    end
+
+    # A malformed value from the API shows as "-" instead of taking the page down.
+    def parse_api_time(value)
+      Time.zone.parse(value.to_s)
+    rescue ArgumentError, RangeError
+      nil
     end
 
     def apm_error_rate_tone(rate)

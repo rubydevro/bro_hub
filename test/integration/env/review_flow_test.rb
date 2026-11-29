@@ -122,4 +122,11 @@ class ReviewFlowTest < ActionDispatch::IntegrationTest
     post "/hub/env/review/reveal", params: { proposed_enc: proposed_file, base_enc: environment.current_cipher_text + padding, reveal_key: "*" }
     assert_response :unprocessable_entity
   end
+
+  test "a reveal with base_enc sent as a hash is refused, not a 500" do
+    sign_in_as "admin"
+    post "/hub/env/review/reveal", params: { proposed_enc: proposed_file, base_enc: { "a" => "b" }, reveal_key: "*" }
+    assert_response :unprocessable_entity
+    assert_equal 0, BroHub::Env::AuditEvent.where(event: "values_revealed").count
+  end
 end

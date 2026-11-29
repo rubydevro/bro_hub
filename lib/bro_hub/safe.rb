@@ -11,7 +11,7 @@ module BroHub
   #   locked until the person runs unlock! and explains why. Everything done while unlocked
   #   is linked to that justification.
   # * Commands are checked before they run: forbidden ones are blocked, suspicious ones flagged.
-  # * The audit trail itself can't be changed from the console.
+  # * The audit trail is guarded from what's typed at the console (not tamper-proof: see the README).
   # * Reviewers go through sessions in the hub, under <mount>/safe.
   #
   # Access from the console is a deterrent plus an audit trail, not a sandbox. See the README.

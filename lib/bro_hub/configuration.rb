@@ -10,7 +10,7 @@ module BroHub
     # ->(user) { text shown at the top right }
     attr_accessor :user_label
 
-    # Refuse the shell's own pages over plain HTTP. Each Bro gem decides this for its own pages.
+    # Refuse every hub page, of every feature, over plain HTTP.
     attr_accessor :require_ssl
 
     attr_accessor :brand_name, :brand_url
