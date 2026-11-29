@@ -25,11 +25,20 @@ class BroHub::Safe::ConfigurationTest < ActiveSupport::TestCase
     %w[ HOME PATH RAILS_ENV LANG ].each { |name| assert_not config.protected_env_name?(name), "#{name} should be open" }
   end
 
+  test "load is only guarded at runtime, so YAML.load and friends aren't blocked by name" do
+    config = BroHub::Safe::Configuration.new
+    assert_equal %w[ Kernel#load Kernel.load ], config.runtime_only_methods
+    assert_not_includes config.forbidden_methods, "Kernel#load"
+    assert_not_includes config.forbidden_methods, "Kernel.load"
+    assert_includes config.forbidden_methods, "Binding#eval"
+  end
+
   test "lock_down! freezes the lists" do
     config = BroHub::Safe::Configuration.new
     config.lock_down!
     assert config.frozen?
     assert_raises(FrozenError) { config.forbidden_methods << "x" }
+    assert_raises(FrozenError) { config.runtime_only_methods << "x" }
     assert_raises(FrozenError) { config.forbidden_constants[:always] << "x" }
     assert_raises(FrozenError) { config.enabled = true }
   end

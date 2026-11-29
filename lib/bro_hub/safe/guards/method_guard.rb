@@ -1,10 +1,10 @@
 module BroHub::Safe
   module Guards
-    # Runtime backstop for config.forbidden_methods. The validator catches `eval(...)` written
-    # out, this catches `send(:eval, ...)`, `method(:eval).call`, and friends.
+    # Runtime backstop for config.forbidden_methods, and the only check for config.runtime_only_methods. The
+    # validator catches `eval(...)` written out, this catches `send(:eval, ...)`, `method(:eval).call`, and friends.
     module MethodGuard
       def self.install
-        BroHub::Safe.config.forbidden_methods.each do |entry|
+        (BroHub::Safe.config.forbidden_methods + BroHub::Safe.config.runtime_only_methods).uniq.each do |entry|
           owner_name, separator, method_name = entry.partition(/[#.]/)
           owner = owner_name.safe_constantize or next
           scope = separator == "." ? :singleton : :instance

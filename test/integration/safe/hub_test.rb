@@ -125,6 +125,7 @@ class SafeHubTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select ".bh-tag", "BroHub"
       assert_select ".bh-tag", "Kernel#eval"
+      assert_select ".bh-tag", "Kernel#load"
       assert_select ".bh-tag", "cache.internal:6379"
       assert_no_match(/hunter2/, response.body)
       assert_no_match(/#{"k" * 32}/, response.body)

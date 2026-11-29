@@ -67,6 +67,7 @@ module BroHub
       #
       # A frozen module can't take new constants or instance variables, so everything is loaded and built first:
       # consoles don't eager load, and an autoload into a frozen namespace fails.
+      # Once frozen, reload! and BroHub::Safe.debug= don't work in that console (freeze_internals: false turns it off).
       def lock_down!
         load_everything_before_freezing
         config.lock_down!

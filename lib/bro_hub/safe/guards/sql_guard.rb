@@ -7,10 +7,10 @@ module BroHub::Safe
       TABLES = /bro_hub_/i
 
       # Prepends the statement check, and protects the adapter's raw driver connection (which runs SQL without #log)
-      # while locked.
+      # while locked. Both are defined on AbstractAdapter itself (with_raw_connection privately).
       def self.install
         ActiveRecord::ConnectionAdapters::AbstractAdapter.prepend(self)
-        Guarded.install(ActiveRecord::ConnectionAdapters::AbstractAdapter, %i[raw_connection], :credentials)
+        Guarded.install(ActiveRecord::ConnectionAdapters::AbstractAdapter, %i[raw_connection with_raw_connection], :credentials)
       end
 
       private

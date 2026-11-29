@@ -50,8 +50,13 @@ module BroHub::Safe
     # Constants the console may not reference. :always, or only while :locked.
     attr_accessor :forbidden_constants
 
-    # "Owner#instance_method" or "Owner.singleton_method" that can't be called from the console.
+    # "Owner#instance_method" or "Owner.singleton_method" that can't be called from the console. Blocked by name
+    # before the command runs, and at runtime.
     attr_accessor :forbidden_methods
+
+    # Like forbidden_methods, but only blocked at runtime, when called straight from the console: for names other
+    # methods share (YAML.load, JSON.load and Marshal.load stay usable while Kernel#load doesn't).
+    attr_accessor :runtime_only_methods
 
     # Commands containing one of these are allowed but recorded as suspicious.
     attr_accessor :suspicious_terms
@@ -109,9 +114,13 @@ module BroHub::Safe
         Kernel#system Kernel#exec Kernel#spawn Kernel#` Kernel#fork
         Kernel.system Kernel.exec Kernel.spawn Kernel.` Kernel.fork
         Process.spawn Process.exec Process.fork IO.popen
-        Binding#eval Kernel#load Kernel.load
+        Binding#eval
       ]
-      @suspicious_terms = %w[ secret credentials master.key ENV bro_hub BroHub raw_connection ]
+      @runtime_only_methods = %w[ Kernel#load Kernel.load ]
+      @suspicious_terms = %w[
+        secret credentials master.key ENV bro_hub BroHub raw_connection
+        instance_variable_set instance_variable_get define_singleton_method module_parent
+      ]
       @freeze_internals = true
 
       @retention = 90.days
@@ -155,7 +164,7 @@ module BroHub::Safe
     # Freezes everything so it can't be altered from a console.
     def lock_down!
       [ protected_environments, protected_resources, protected_urls, protected_env_patterns, protected_file_patterns,
-        forbidden_reopening, forbidden_methods, suspicious_terms ].each(&:freeze)
+        forbidden_reopening, forbidden_methods, runtime_only_methods, suspicious_terms ].each(&:freeze)
       forbidden_constants.each_value(&:freeze)
       forbidden_constants.freeze
       freeze

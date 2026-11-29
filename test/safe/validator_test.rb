@@ -81,6 +81,38 @@ class BroHub::Safe::ValidatorTest < ActiveSupport::TestCase
     assert_raises(BroHub::Safe::ForbiddenCommand) { typed(%(Kernel.public_send("lo" + "ad", "/tmp/x.rb"))) }
   end
 
+  test "other things called load are not blocked" do
+    assert_equal({ "a" => 1 }, typed(%(YAML.load("a: 1"))))
+    assert_equal 1, typed(%(JSON.load("1")))
+    assert_nothing_raised { validate %(Marshal.load(Marshal.dump(1))) }
+  end
+
+  test "load is caught at runtime, not by name" do
+    assert_nothing_raised { validate %(load "/tmp/x.rb") }
+    with_session do |session|
+      assert_raises(BroHub::Safe::ForbiddenCommand) { typed(%(load "/tmp/x.rb")) }
+      assert session.commands.last.blocked?
+    end
+  end
+
+  test "with_raw_connection is protected while locked" do
+    assert_raises(BroHub::Safe::ProtectedResource) do
+      typed("ActiveRecord::Base.connection.send(:with_raw_connection) { |c| c }")
+    end
+    owner = ActiveRecord::ConnectionAdapters::AbstractAdapter.instance_method(:with_raw_connection).owner
+    assert_not_equal ActiveRecord::ConnectionAdapters::AbstractAdapter, owner, "with_raw_connection isn't guarded"
+  end
+
+  test "reaching into objects is flagged, not blocked" do
+    with_session do |session|
+      assert_equal 1, typed("x = Object.new; x.instance_variable_set(:@a, 1)")
+      assert session.commands.last.suspicious?
+    end
+    %w[ instance_variable_get define_singleton_method module_parent ].each do |term|
+      assert_raises(BroHub::Safe::SuspiciousCommand, term) { validate "Object.new.#{term}" }
+    end
+  end
+
   test "raw_connection is protected while locked" do
     assert_raises(BroHub::Safe::ProtectedResource) { typed("ActiveRecord::Base.connection.raw_connection") }
   end
