@@ -22,6 +22,7 @@ class ShellTest < ActionDispatch::IntegrationTest
     get "/hub/safe"
     assert_response :success
     assert_select ".bh-top", /powered by\s+DeadBro/
+    assert_select ".bh-brand a[href=?]", "https://www.deadbro.com"
     assert_select ".bh-top .bh-user", "auditor@example.com"
     assert_select ".bh-crumb", /SafeBro \/ Console sessions/
     assert_select ".bh-eyebrow", /Console sessions/

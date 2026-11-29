@@ -13,8 +13,6 @@ module BroHub
     # Refuse every hub page, of every feature, over plain HTTP.
     attr_accessor :require_ssl
 
-    attr_accessor :brand_name, :brand_url
-
     # Which opt-in features are on: any of :safe, :env, :apm, :cache. Default none.
     attr_reader :features
 
@@ -44,8 +42,6 @@ module BroHub
       end
       @user_label = ->(user) { user.try(:email) || user.try(:email_address) || user.try(:name) || user.to_s }
       @require_ssl = defined?(Rails) && Rails.respond_to?(:env) ? Rails.env.production? : false
-      @brand_name = "DeadBro"
-      @brand_url = "https://www.deadbro.com"
       @features = []
     end
   end

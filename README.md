@@ -62,7 +62,6 @@ Everything is in `config/initializers/bro_hub.rb`, as `BroHub.configure { |confi
 | `user_label` | `->(user) { text }` shown top right. Default tries `email`, `email_address`, `name`. |
 | `parent_controller` | Controller the hub's pages inherit from, so your authentication runs. Default `"::ApplicationController"`. |
 | `require_ssl` | Refuse plain HTTP. Default `Rails.env.production?`. |
-| `brand_name`, `brand_url` | The "powered by" link. Default DeadBro. |
 
 Every hub response sends `Cache-Control: no-store`. Permissions are lambdas that receive the signed-in user (nil when signed out). A feature's section only shows for people holding one of its permissions.
 
