@@ -1,5 +1,3 @@
-require <%= BroHub::Schema::MIGRATION.inspect %>
-
 class DropBroHubTables < ActiveRecord::Migration[<%= ActiveRecord::Migration.current_version %>]
   # Children first. This deletes BroHub's audit history and console sessions.
   def up
@@ -10,8 +8,9 @@ class DropBroHubTables < ActiveRecord::Migration[<%= ActiveRecord::Migration.cur
     drop_table :bro_hub_audit_events, if_exists: true
   end
 
-  # Brings the tables back empty, using the migration that ships with the bro_hub gem.
+  # Brings the tables back empty, using the migration that ships with the bro_hub gem (so the gem must still be installed to roll back).
   def down
+    require BroHub::Schema::MIGRATION
     CreateBroHubTables.new.migrate(:up)
   end
 end

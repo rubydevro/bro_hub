@@ -53,10 +53,26 @@ class BroHub::Generators::UninstallGeneratorTest < Rails::Generators::TestCase
   end
 
   test "without a terminal and without --force it aborts and changes nothing" do
-    assert_raises(Thor::Error) { run_uninstall }
+    error = assert_raises(Thor::Error) { run_uninstall }
+    assert_match(/--force/, error.message)
     assert_no_migration "db/migrate/drop_bro_hub_tables.rb"
     assert_file "config/initializers/bro_hub.rb"
     assert_file "config/routes.rb", /BroHub::Engine/
+  end
+
+  test "the generated migration holds no absolute path and requires the gem only inside down" do
+    run_uninstall "--force"
+    content = File.read(Dir[File.join(destination_root, "db/migrate/*_drop_bro_hub_tables.rb")].first)
+    assert_no_match(%r{["']/[^"']*/}, content)
+    assert_includes content, "require BroHub::Schema::MIGRATION"
+    before_down, in_down = content.split("def down", 2)
+    assert_no_match(/\brequire\b/, before_down)
+    assert_match(/\brequire BroHub::Schema::MIGRATION/, in_down)
+  end
+
+  test "pretend skips the confirmation" do
+    assert_nothing_raised { run_uninstall "--pretend" }
+    assert_file "config/initializers/bro_hub.rb"
   end
 
   test "the generated migration drops the tables up and recreates them empty down" do
@@ -73,6 +89,7 @@ class BroHub::Generators::UninstallGeneratorTest < Rails::Generators::TestCase
       assert_equal [], BroHub::Schema.missing
     ensure
       ActiveRecord::Migration.verbose = verbose
+      Object.send(:remove_const, :DropBroHubTables)
       BroHub::Testing.load_schema
     end
   end

@@ -23,7 +23,7 @@ module BroHub
 
       def confirm_uninstall
         say WARNING, :red
-        return if options[:force]
+        return if options[:force] || options[:pretend]
 
         raise Thor::Error, "Not a terminal, so nothing was changed. Run again with --force to uninstall." unless interactive?
         raise Thor::Error, "Aborted, nothing was changed." unless ask("Continue? (y/N)").to_s.strip.downcase.start_with?("y")
