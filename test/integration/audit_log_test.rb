@@ -1,6 +1,11 @@
 require "test_helper"
 
 class AuditLogTest < ActionDispatch::IntegrationTest
+  # The suite must not depend on BRO_HUB_FEATURES: every test runs with the three features that keep audit rows.
+  def run
+    BroHub::Testing.with_features(:safe, :env, :cache) { super }
+  end
+
   setup do
     @safe = BroHub::Audit.record(source: :safe, event: :keys_purged, user: "jane@example.com", target: "posts/*", count: 3,
       reason: "stale", sample: [ "posts/1", "posts/2" ])
@@ -69,6 +74,31 @@ class AuditLogTest < ActionDispatch::IntegrationTest
 
     get "/hub/audit", params: { source: "env" }
     assert_select ".bh-row", text: /posts/, count: 0
+  end
+
+  test "rows of disabled features are not listed" do
+    BroHub::Audit.record(source: :cache, event: :keys_purged, user: "jane", target: "cache-only")
+    BroHub::Testing.with_features(:env) do
+      sign_in_as "admin"
+      get "/hub/audit"
+      assert_response :success
+      assert_select "a.bh-event", 1
+      assert_select "a.bh-event", /Proposal created/
+      assert_select "a", text: /CacheBro/, count: 0
+      assert_select "a", text: /SafeBro/, count: 0
+    end
+  end
+
+  test "the source filter names every enabled feature that may be audited" do
+    sign_in_as "admin"
+    get "/hub/audit"
+    assert_select "a", text: "SafeBro"
+    assert_select "a", text: "EnvBro"
+  end
+
+  test "AuditEvent.for_feature scopes by feature key" do
+    assert_equal [ @safe ], BroHub::AuditEvent.for_feature(:safe).to_a
+    assert_equal [ @env ], BroHub::AuditEvent.for_feature("env").to_a
   end
 
   test "pages through long logs" do

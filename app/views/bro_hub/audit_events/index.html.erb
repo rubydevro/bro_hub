@@ -23,7 +23,7 @@
   <div class="bh-table" style="--cols: 150px 150px 110px 150px minmax(220px,1fr) 70px; --min: 900px">
     <div class="bh-row is-head"><span>When</span><span>User</span><span>Gem</span><span>Event</span><span>Target</span><span>Count</span></div>
     <% @events.each do |event| %>
-      <%= link_to audit_event_path(event), class: "bh-row" do %>
+      <%= link_to audit_event_path(event), class: "bh-row bh-event" do %>
         <span class="bh-tone-violet"><%= bro_hub_time(event.created_at) %></span>
         <span class="bh-cell-strong"><%= event.user_label %></span>
         <span class="bh-cell-muted"><%= event.source_name %></span>

@@ -1,11 +1,7 @@
 module BroHub
   # Who did what, in any Bro gem. Append-only: a saved row can't be changed.
   #
-  # Gems write rows with BroHub::Audit.record and read their own through a small subclass that sets `source`:
-  #
-  #   class CacheBro::AuditEvent < BroHub::AuditEvent
-  #     default_scope { where(source: "cache_bro") }
-  #   end
+  # Features write rows with BroHub::Audit.record and read their own with AuditEvent.for_feature(:cache).
   class AuditEvent < ApplicationRecord
     # The subclasses share this table and are told apart by `source`, not by a type column.
     self.inheritance_column = nil
@@ -18,7 +14,7 @@ module BroHub
     validates :source, :event, :environment, presence: true
 
     scope :recent, -> { order(created_at: :desc, id: :desc) }
-    scope :from_source, ->(source) { where(source: source.to_s) }
+    scope :for_feature, ->(key) { where(source: key.to_s) }
 
     def readonly?
       persisted? || super

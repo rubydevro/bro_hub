@@ -28,9 +28,9 @@ module BroHub
         @sections ||= BroHub.registry.audited_by(bro_hub_user)
       end
 
-      # Only the rows of gems this person may audit, and only the ones still installed.
+      # Only the rows of enabled features this person may audit (sections are registered per enabled feature).
       def visible
-        AuditEvent.where(source: sections.map { |section| section.key.to_s })
+        sections.map { |section| AuditEvent.for_feature(section.key) }.reduce(AuditEvent.none, :or)
       end
 
       def filtered
