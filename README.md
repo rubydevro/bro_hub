@@ -67,7 +67,7 @@ Every hub response sends `Cache-Control: no-store`. Permissions are lambdas that
 
 ### SafeBro (`BroHub.config.safe`)
 
-Audited, guarded Rails console access, with a built-in review UI. It covers what [console1984](https://github.com/basecamp/console1984) and [audits1984](https://github.com/basecamp/audits1984) do together.
+Audited, guarded Rails console access, with a built-in review UI. Every session records who opened it and why. Every command is checked before it runs and stored encrypted. Sensitive data stays locked until the person explains why they need it, and reviewers approve or flag each session.
 
 ```ruby
 config.safe.can_audit = ->(user) { user.admin? }   # who may review sessions
@@ -178,7 +178,7 @@ If you need a boundary, build it outside Ruby:
 
 Not covered: `rails dbconsole`, a raw `psql`/`mysql` session, other process managers or shells, and Pry (SafeBro hooks IRB).
 
-If you switch from console1984 + audits1984, don't run both: both hook IRB and would record every command twice. Their `console1984_*` and `audits1984_*` tables are not read or migrated; keep them as long as you need the history. Map `protected_environments` to the same option and the auditor check to `config.safe.can_audit`.
+**Moving from console1984 and audits1984?** SafeBro is its own implementation, written from scratch, not a fork or copy of either. Don't run them side by side: both hook IRB and would record every command twice. Their `console1984_*` and `audits1984_*` tables are not read or migrated; keep them as long as you need the history. Map `protected_environments` to the same option and the auditor check to `config.safe.can_audit`.
 
 ### EnvBro (`BroHub.config.env`)
 
