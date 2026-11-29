@@ -2,6 +2,9 @@ module BroHub
   # Checks that the migration has run (and is not behind this version of the gem), so a hub page can say
   # "run db:migrate" instead of failing with an error page.
   module Schema
+    # The gem's migration, by absolute path, so a host app's migration can load it without BroHub::Testing.
+    MIGRATION = File.expand_path("../../db/migrate/20261129000000_create_bro_hub_tables.rb", __dir__)
+
     EXPECTED = {
       "bro_hub_audit_events" => %w[id source event user_label environment context target count reason ip reference digest
                                    parent_id details created_at],

@@ -7,7 +7,7 @@ module BroHub
   #   require "bro_hub/testing"
   #   BroHub::Testing.load_schema
   module Testing
-    MIGRATION = File.expand_path("../../db/migrate/20261129000000_create_bro_hub_tables.rb", __dir__)
+    MIGRATION = BroHub::Schema::MIGRATION
 
     # What BroHub's installer would have run (`rails_command`), once record_rails_commands is on.
     RAILS_COMMANDS = []
