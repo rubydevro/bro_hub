@@ -33,6 +33,16 @@ The generator writes `config/initializers/bro_hub.rb`, mounts the engine (`mount
 
 Then say who may do what. **Everything is denied until you say so** (see [Configuration](#configuration)). If the tables are missing, every hub page renders a 503 telling you to run `bin/rails g bro_hub:install` and `bin/rails db:migrate`.
 
+### Upgrading from bro_hub 0.2.0
+
+0.3.0 starts clean: there is no data migration.
+
+1. Drop the old `bro_hub_audit_events` table (its rows are lost; it also had a unique `[parent_id, event]` index the new design doesn't have) and delete the copied `db/migrate/*_create_bro_hub_audit_events.bro_hub.rb` migration.
+2. Run `bin/rails g bro_hub:install`, then `bin/rails db:migrate`.
+3. Your initializer is left alone, so add `config.features = %i[ ... ]` to it (the installer warns when it's missing). Until you do, no feature is on.
+
+Coming from `env_bro`, `safe_bro`, `cache_bro` or `dead_bro_hub`: remove those gems, their initializers and their tables. Nothing is migrated from them.
+
 ### Turning a feature on later
 
 Add it to `config.features` in the initializer and set its permissions:
@@ -79,7 +89,7 @@ Nothing is installed by loading the gem. Protection starts when a console starts
 environment="CONSOLE_USER=jane" ssh-ed25519 AAAA... jane@laptop
 ```
 
-(needs `PermitUserEnvironment yes` in `sshd_config`). A client-side `SetEnv` works too, but then anyone can claim to be anyone. With no `CONSOLE_USER` the console refuses to start. Use `username_resolver = -> { ... }`, or `ask_for_username_if_empty = true` to ask on the terminal. With no terminal, set `CONSOLE_REASON` (for example `CONSOLE_REASON="deploy check" rails console`); `unlock!` always needs a terminal.
+(needs `PermitUserEnvironment yes` in `sshd_config`). A client-side `SetEnv` works too, but then anyone can claim to be anyone. With no `CONSOLE_USER` the console refuses to start. Use `config.safe.username_resolver = -> { ... }`, or `config.safe.ask_for_username_if_empty = true` to ask on the terminal. With no terminal, set `CONSOLE_REASON` (for example `CONSOLE_REASON="deploy check" rails console`); `unlock!` always needs a terminal.
 
 **What it looks like**
 
@@ -115,7 +125,7 @@ Unlocked. We pay extra close attention to everything you do now. Type lock! to p
 
 Library code is not affected: Rails reading its credentials while it runs your command works. Only calls made directly from what the person typed are blocked, except `network` and `inspect`, which apply to anything running during a command.
 
-**Guardrails.** Each command is checked before it runs. Blocked: reopening protected classes, referencing `BroHub`/`IRB`/`ObjectSpace`, and calling `eval`, `Binding#eval`, `instance_eval`, `class_eval`, `system`, `exec`, `spawn`, backticks, `IO.popen`, and others. `load` is blocked at runtime when called from the console. Flagged: commands mentioning `secret`, `credentials`, `ENV`, `master.key`, ... run but are marked suspicious. Runtime backstops cover `send(:eval, ...)` and `Object.const_get("Bro" + "Hub")`. The audit trail can't be touched: SQL mentioning BroHub's tables, `raw_connection` and `with_raw_connection` are protected. SafeBro's classes and config are frozen once installed.
+**Guardrails.** Each command is checked before it runs. Blocked: reopening protected classes, referencing `BroHub`/`IRB`/`ObjectSpace`, and calling `eval`, `Binding#eval`, `instance_eval`, `class_eval`, `system`, `exec`, `spawn`, backticks, `IO.popen`, and others. `load` is blocked at runtime when called from the console. Flagged: commands mentioning `secret`, `credentials`, `ENV`, `master.key`, ... run but are marked suspicious. Runtime backstops cover `send(:eval, ...)` and `Object.const_get("Bro" + "Hub")`. A probe the command rescues itself (`ENV["X_SECRET"] rescue nil`) is still flagged. The audit trail is guarded from what's typed at the console: SQL mentioning BroHub's tables is refused, and `raw_connection` and `with_raw_connection` are locked (under `credentials`, so `unlock!` opens them). SafeBro's classes, its guard modules and its config are frozen once installed. See [What this is not](#what-this-is-not) for the limits.
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -129,7 +139,7 @@ Library code is not affected: Rails reading its credentials while it runs your c
 | `freeze_internals` | `true`. Freeze the classes and config once installed. |
 | `can_audit` | `->(user) { }` may review sessions. Denied by default. |
 | `allow_self_audit` | `false`. May a reviewer approve their own sessions. |
-| `console_username` | `->(user) { name }` the name a hub user goes by at the console, so nobody reviews their own sessions. Default `BroHub.config.user_label`. |
+| `console_username` | `->(user) { name }` the name a hub user goes by at the console (what `username_resolver` returns for them), so nobody reviews their own sessions. Default `BroHub.config.user_label`. **Set it:** `user_label` is usually an email and `CONSOLE_USER` a login name, so with the default they never match and self review isn't prevented. The Rules page warns until it's mapped, e.g. `config.safe.console_username = ->(user) { user.console_name }`. |
 | `retention`, `keep_flagged` | `90.days`, `true`. Sessions older than this are removed (flagged ones kept). `nil` keeps everything. |
 | `encryption_key` | 32 bytes (or a lambda) encrypting recorded commands. Default derived from `secret_key_base`. |
 | `welcome_message`, `unlock_prompt`, `unlocked_message`, `locked_message` | Texts shown in the console. |
@@ -162,7 +172,8 @@ Ruby is too dynamic to sandbox. Someone determined who has a console on your pro
 Specifically:
 
 - Someone at the console can still reach SafeBro's own objects and change their state with `instance_variable_set`. That is flagged for review, not blocked.
-- Code run outside the console (a `require` of a file, ERB) isn't seen by the console-call guards.
+- The audit trail is not tamper-proof. After `unlock! :credentials` the driver connection (`raw_connection`) runs SQL that SafeBro doesn't see, and a thread, a `require` of a file or ERB runs code the console-call guards don't see either. Keep a copy elsewhere (backups, database audit logs) if you need one nobody at the console can touch.
+- Code run outside the console (a `require` of a file, ERB, another thread) isn't seen by the console-call guards.
 - `reload!` and `debug=` don't work once internals are frozen. `config.safe.freeze_internals = false` turns freezing off.
 
 If you need a boundary, build it outside Ruby:
@@ -194,7 +205,7 @@ config.env.can_destroy = ->(user) { user.developer? }  # propose removing keys
 config.env.can_reveal  = ->(user) { user.admin? }      # see actual values in a review (audited)
 ```
 
-Higher includes lower: review includes create, update and destroy; reveal includes everything. `config.env.can_propose = ->(user) { ... }` sets create, update and destroy at once. Other settings: `metadata_key` (`nil` disables metadata, the outdated-base warning and deployment tracking), `track_deployments` (default `true`), `max_upload_bytes` (default 1 MB).
+Higher includes lower: review includes create, update and destroy; reveal includes everything. `config.env.can_propose = ->(user) { ... }` sets create, update and destroy at once. Other settings: `metadata_key` (`nil` disables metadata, the outdated-base warning and deployment tracking), `track_deployments` (default `true`), `max_upload_bytes` (default 1 MB; caps both the uploaded files and the files the reveal form sends back).
 
 ### CacheBro (`BroHub.config.cache`)
 

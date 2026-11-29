@@ -23,8 +23,15 @@ module BroHub
         desc: "Run bin/rails db:migrate after copying the migration (asked in a terminal when omitted)"
 
       def copy_initializer
-        if File.exist?(File.join(destination_root, "config/initializers/bro_hub.rb"))
+        path = File.join(destination_root, "config/initializers/bro_hub.rb")
+        if File.exist?(path)
           say_status :skip, "config/initializers/bro_hub.rb already exists, leaving it alone", :yellow
+          # An initializer from bro_hub 0.2.0 has no features line: every feature is off until it gets one.
+          unless File.read(path).match?(/^\s*config\.features\s*=/)
+            @features_line_missing = true
+            say_status :warning, "config/initializers/bro_hub.rb has no config.features line, so no feature is on. " \
+                                 "Add it inside BroHub.configure: #{features_line}", :red
+          end
         else
           template "bro_hub.rb.tt", "config/initializers/bro_hub.rb"
         end
@@ -50,11 +57,20 @@ module BroHub
       def next_steps
         steps = []
         steps << "bin/rails db:migrate (creates BroHub's tables)" unless migrate?
-        steps << "Check config/initializers/bro_hub.rb (which features are on, who may use each)"
-        urls = features.map { |key| "#{mount_path}/#{key}" } + [ "#{mount_path}/audit (every feature's audit log)" ]
-        steps << "Visit #{urls.join(", ")}"
+        if @features_line_missing
+          steps << "Add #{features_line} to config/initializers/bro_hub.rb: until then no feature is on and their pages don't exist"
+        else
+          steps << "Check config/initializers/bro_hub.rb (which features are on, who may use each)"
+        end
+        if features.any? && !@features_line_missing
+          urls = features.map { |key| "#{mount_path}/#{key}" } + [ "#{mount_path}/audit (every feature's audit log)" ]
+          steps << "Visit #{urls.join(", ")}"
+        end
         lines = steps.each_with_index.map { |step, index| "  #{index + 1}. #{step}" }
         lines.insert(0, "  (db:migrate was not run: no --migrate, and nothing to answer the question.)") if !migrate? && options[:migrate].nil? && !interactive?
+        if features.empty?
+          lines << "  Note: no feature is enabled (config.features is empty). Add any of #{BroHub::FEATURES.keys.join(", ")} to turn one on."
+        end
         say "\nBroHub is installed. Next:\n#{lines.join("\n")}\n"
       end
 
@@ -76,6 +92,10 @@ module BroHub
             raise Thor::Error, "Unknown feature #{unknown.first}. Choose from #{BroHub::FEATURES.keys.join(", ")}." if unknown.any?
             chosen.uniq
           end
+        end
+
+        def features_line
+          "config.features = %i[ #{features.join(" ")} ]"
         end
 
         def default_features
@@ -120,7 +140,7 @@ module BroHub
           @mount_path ||= begin
             path = options[:mount_path].presence
             path ||= existing_mount_path
-            path ||= ask("Where should the dashboard be mounted?", default: DEFAULT_MOUNT_PATH) if $stdin.tty?
+            path ||= ask("Where should the dashboard be mounted?", default: DEFAULT_MOUNT_PATH) if interactive?
             path = path.to_s.strip.presence || DEFAULT_MOUNT_PATH
             "/" + path.delete_prefix("/").delete_suffix("/")
           end

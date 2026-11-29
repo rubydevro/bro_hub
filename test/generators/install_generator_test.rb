@@ -144,6 +144,40 @@ class BroHub::Generators::InstallGeneratorTest < Rails::Generators::TestCase
     assert_equal %i[ safe cache apm ].sort, gen.send(:features).sort
   end
 
+  test "an existing initializer without config.features gets a warning, and next steps don't promise the pages" do
+    FileUtils.mkdir_p File.join(destination_root, "config/initializers")
+    File.write(File.join(destination_root, "config/initializers/bro_hub.rb"), "BroHub.configure do |config|\nend\n")
+    output = run_install "--features=env,safe", "--mount-path=/ops", "--migrate"
+    assert_includes output, "has no config.features line"
+    assert_includes output, "Add config.features = %i[ env safe ] to config/initializers/bro_hub.rb"
+    assert_not_includes output, "Visit"
+    assert_file "config/initializers/bro_hub.rb", "BroHub.configure do |config|\nend\n"
+  end
+
+  test "an existing initializer with config.features gets no warning" do
+    FileUtils.mkdir_p File.join(destination_root, "config/initializers")
+    File.write(File.join(destination_root, "config/initializers/bro_hub.rb"), "BroHub.configure do |config|\n  config.features = %i[ env ]\nend\n")
+    output = run_install "--features=env", "--mount-path=/ops", "--migrate"
+    assert_not_includes output, "has no config.features line"
+    assert_includes output, "Visit /ops/env"
+  end
+
+  test "answering no to every feature says that no feature is enabled" do
+    gen = interactive_generator { |question| question.start_with?("Turn on") ? "n" : "" }
+    gen.options = gen.options.merge(migrate: false, mount_path: "/ops")
+    output = capture(:stdout) { gen.invoke_all }
+    assert_includes output, "no feature is enabled"
+    assert_not_includes output, "Visit"
+    assert_file "config/initializers/bro_hub.rb", /config\.features = %i\[\s*\]/
+  end
+
+  test "the mount path is only asked in a terminal" do
+    gen = interactive_generator { |question| question.start_with?("Where") ? "/asked" : "" }
+    assert_equal "/asked", gen.send(:mount_path)
+    run_install "--features=env"
+    assert_file "config/routes.rb", %r{mount BroHub::Engine => "/bro_hub"}
+  end
+
   test "in a terminal, migrating is asked and defaults to yes" do
     assert interactive_generator { "" }.send(:migrate?)
     assert interactive_generator { "n" }.send(:migrate?) == false
@@ -175,8 +209,11 @@ class BroHub::Generators::InstallGeneratorTest < Rails::Generators::TestCase
       config
     end
 
+    # Never interactive, even when the suite runs from a terminal: nothing may prompt or hang.
     def run_install(*args)
       @generator = nil # Rails::Generators::TestCase memoizes it, and a used generator won't run its steps twice
-      capture(:stdout) { generator([], args, destination_root: destination_root).invoke_all }
+      gen = generator([], args, destination_root: destination_root)
+      gen.define_singleton_method(:interactive?) { false }
+      capture(:stdout) { gen.invoke_all }
     end
 end
