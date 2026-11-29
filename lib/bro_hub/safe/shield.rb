@@ -59,7 +59,7 @@ module BroHub::Safe
     end
 
     def install
-      ActiveRecord::ConnectionAdapters::AbstractAdapter.prepend(Guards::SqlGuard)
+      Guards::SqlGuard.install
       Guards::NetworkGuard.install if BroHub::Safe.config.protected_urls.any?
       Guards::CredentialsGuard.install
       Guards::EnvGuard.install

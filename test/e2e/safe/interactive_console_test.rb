@@ -34,7 +34,8 @@ class BroHub::Safe::InteractiveConsoleTest < ActiveSupport::TestCase
       say.(/say why/, "Ticket 99: customer asked")
       say.(/Unlocked\./, 'ENV["BRO_HUB_SAFE_E2E_SECRET"]')
       say.(/"zzz-secret"/, "lock!")
-      say.(/Locked again/, "exit")
+      say.(/Locked again/, 'Rails::Engine.subclasses.find { |e| e.name.to_s.end_with?("Hub::Engine") }.module_parent.frozen?')
+      say.(/=> (true|false)/, "exit")
       Process.wait(pid)
     rescue Errno::EIO, PTY::ChildExited
       nil
@@ -53,6 +54,7 @@ class BroHub::Safe::InteractiveConsoleTest < ActiveSupport::TestCase
     assert_nil reads.first.unlock
     assert_equal access, reads.last.unlock
     assert_equal 1, clean(transcript).scan("zzz-secret").size, "the secret should only be printed once, while unlocked"
+    assert_match(/=> true/, clean(transcript), "BroHub should be frozen in a console with freezing on")
   end
 
   private

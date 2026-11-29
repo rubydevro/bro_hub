@@ -85,4 +85,22 @@ class BroHub::Safe::SessionTest < ActiveSupport::TestCase
     with_safe_config(retention: 5.days) { BroHub::Safe::PurgeJob.perform_now }
     assert_equal 0, BroHub::Safe::Session.count
   end
+
+  test "purging a session removes its hub trail rows" do
+    session = make_session(started: 100.days.ago)
+    BroHub::Safe::Trail.record(:session_started, session: session)
+    BroHub::Safe::Session.purge!(older_than: 90.days)
+    assert_equal 0, BroHub::AuditEvent.for_feature(:safe).where(reference: session.id.to_s).count
+  end
+
+  test "purging keeps the trail of the sessions it keeps" do
+    flagged = make_session(started: 100.days.ago)
+    flagged.reviews.create!(reviewer: "bob", status: :flagged, notes: "n")
+    recent = make_session(started: 1.day.ago)
+    [ flagged, recent ].each { |session| BroHub::Safe::Trail.record(:session_started, session: session) }
+    trail = -> { BroHub::AuditEvent.for_feature(:safe).where(reference: [ flagged.id.to_s, recent.id.to_s ]).count }
+
+    assert_no_difference(trail) { BroHub::Safe::Session.purge!(older_than: 90.days) }
+    assert BroHub::AuditEvent.for_feature(:safe).where(reference: flagged.id.to_s, event: "session_started").exists?
+  end
 end

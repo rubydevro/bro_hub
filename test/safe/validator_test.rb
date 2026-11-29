@@ -71,4 +71,42 @@ class BroHub::Safe::ValidatorTest < ActiveSupport::TestCase
     paths = BroHub::Safe::ParsedCommand.new("ActiveRecord::Encryption::Config.new + Foo + ::Bar::Baz").constant_paths
     assert_equal %w[ ActiveRecord::Encryption::Config Foo Bar::Baz ], paths
   end
+
+  test "binding.eval via public_send is blocked at runtime" do
+    assert_raises(BroHub::Safe::ForbiddenCommand) { typed(%(binding.public_send("ev" + "al", "1"))) }
+  end
+
+  test "load is blocked" do
+    assert_raises(BroHub::Safe::ForbiddenCommand) { typed(%(load "/tmp/x.rb")) }
+    assert_raises(BroHub::Safe::ForbiddenCommand) { typed(%(Kernel.public_send("lo" + "ad", "/tmp/x.rb"))) }
+  end
+
+  test "raw_connection is protected while locked" do
+    assert_raises(BroHub::Safe::ProtectedResource) { typed("ActiveRecord::Base.connection.raw_connection") }
+  end
+
+  test "raw_connection is suspicious" do
+    assert_raises(BroHub::Safe::SuspiciousCommand) { validate "ActiveRecord::Base.connection.raw_connection" }
+  end
+
+  # Guarded skips methods the owner doesn't define itself, so make sure the guard really sits in front of it.
+  test "the raw_connection guard is installed on the adapter" do
+    owner = ActiveRecord::ConnectionAdapters::AbstractAdapter.instance_method(:raw_connection).owner
+    assert_not_equal ActiveRecord::ConnectionAdapters::AbstractAdapter, owner, "raw_connection isn't guarded"
+    assert_not_equal ActiveRecord::ConnectionAdapters::AbstractAdapter, ActiveRecord::Base.connection.method(:raw_connection).owner
+  end
+
+  test "library code still uses raw_connection during a command" do
+    with_session do
+      assert_nothing_raised { BroHub::Safe.executor.run_as_user { ActiveRecord::Base.connection.raw_connection } }
+      assert_equal 0, typed("Secretive.count")
+    end
+  end
+
+  test "raw_connection is available once unlocked" do
+    with_session do
+      unlock :credentials
+      assert_not_nil typed("ActiveRecord::Base.connection.raw_connection")
+    end
+  end
 end

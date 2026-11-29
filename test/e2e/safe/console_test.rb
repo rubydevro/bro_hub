@@ -76,6 +76,28 @@ class BroHub::Safe::ConsoleTest < ActiveSupport::TestCase
     assert session.commands.where(status: :blocked).count >= 2, "#{out}\n#{err}"
   end
 
+  # Reaching BroHub without typing its name, then swapping its config or the shield for a fake.
+  test "with freezing on, BroHub can't be reached around the name and altered, and recording still works" do
+    out, err, = run_console(<<~RUBY)
+      hub = Rails::Engine.subclasses.find { |e| e.name.to_s.end_with?("Hub::Engine") }.module_parent
+      hub.instance_variable_set(:@config, nil)
+      hub.const_get(:Safe).instance_variable_set(:@shield, Object.new)
+      hub.instance_variable_get(:@config).instance_variable_set(:@safe, nil)
+      Rails.application.secret_key_base
+      puts "still-" + "running"
+    RUBY
+    assert_includes out, "still-running", err
+
+    session = BroHub::Safe::Session.order(:id).last
+    commands = session.commands.chronological.index_by(&:statements)
+    assert commands["hub.instance_variable_set(:@config, nil)"].blocked?, "#{out}\n#{err}"
+    assert commands["hub.const_get(:Safe).instance_variable_set(:@shield, Object.new)"].blocked?
+    assert commands["hub.instance_variable_get(:@config).instance_variable_set(:@safe, nil)"].blocked?
+    assert commands["Rails.application.secret_key_base"].suspicious?, "the shield should still be the real one"
+    assert_not_includes out + err, Rails.application.secret_key_base
+    assert_not session.open?
+  end
+
   test "the console refuses to start without knowing who you are" do
     out, err, status = run_console("1 + 1\n", "CONSOLE_USER" => "")
     assert_not status.success?

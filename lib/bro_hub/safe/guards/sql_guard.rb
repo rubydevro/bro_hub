@@ -6,6 +6,13 @@ module BroHub::Safe
       # The console tables and the audit table every feature shares.
       TABLES = /bro_hub_/i
 
+      # Prepends the statement check, and protects the adapter's raw driver connection (which runs SQL without #log)
+      # while locked.
+      def self.install
+        ActiveRecord::ConnectionAdapters::AbstractAdapter.prepend(self)
+        Guarded.install(ActiveRecord::ConnectionAdapters::AbstractAdapter, %i[raw_connection], :credentials)
+      end
+
       private
         def log(sql, *args, **kwargs, &block)
           if BroHub::Safe.executor.executing_user_command? && sql.to_s.match?(TABLES)

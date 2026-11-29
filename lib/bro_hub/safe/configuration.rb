@@ -74,8 +74,12 @@ module BroHub::Safe
     # ->(user) { true/false } may this user review sessions in the UI?
     attr_accessor :can_audit
 
-    # May a reviewer approve their own sessions? (compared by BroHub.config.user_label vs session username)
+    # May a reviewer approve their own sessions? (compared by console_username vs session username)
     attr_accessor :allow_self_audit
+
+    # ->(user) { "name" } The name this hub user goes by at the console (what username_resolver returns for them), so
+    # nobody reviews their own sessions. Defaults to BroHub.config.user_label.
+    attr_accessor :console_username
 
     # Texts shown in the console.
     attr_accessor :welcome_message, :unlock_prompt, :unlocked_message, :locked_message
@@ -105,8 +109,9 @@ module BroHub::Safe
         Kernel#system Kernel#exec Kernel#spawn Kernel#` Kernel#fork
         Kernel.system Kernel.exec Kernel.spawn Kernel.` Kernel.fork
         Process.spawn Process.exec Process.fork IO.popen
+        Binding#eval Kernel#load Kernel.load
       ]
-      @suspicious_terms = %w[ secret credentials master.key ENV bro_hub BroHub ]
+      @suspicious_terms = %w[ secret credentials master.key ENV bro_hub BroHub raw_connection ]
       @freeze_internals = true
 
       @retention = 90.days
@@ -115,6 +120,7 @@ module BroHub::Safe
 
       @can_audit = ->(_user) { false }
       @allow_self_audit = false
+      @console_username = ->(user) { BroHub.config.user_label.call(user) }
 
       @welcome_message = "You have access to production data here. That's a big deal. Everything you type is recorded and " \
                          "reviewed. Be careful, be brief, and don't look at data you don't need."

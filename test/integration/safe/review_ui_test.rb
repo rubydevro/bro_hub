@@ -149,4 +149,41 @@ class SafeReviewUiTest < ActionDispatch::IntegrationTest
       assert_response :success
     end
   end
+
+  test "an auditor can't approve a session they ran under their console name" do
+    with_console_username(->(user) { user.email.split("@").first }) do
+      session = make_session(username: "admin") # admin's email is admin@example.com
+      sign_in_as "admin"
+
+      get "/hub/safe/sessions/#{session.id}"
+      assert_select "form[action=?]", "/hub/safe/sessions/#{session.id}/reviews", count: 0
+
+      post "/hub/safe/sessions/#{session.id}/reviews", params: { review: { status: "approved" } }
+      assert_equal 0, session.reviews.count
+    end
+  end
+
+  test "the console name defaults to the user label" do
+    assert_equal "auditor@example.com", BroHub.config.safe.console_username.call(User.for_role("auditor"))
+  end
+
+  test "errors of the safe feature are not turned into 403s, BroHub::Forbidden still is" do
+    assert_nil BroHub::Safe::SessionsController.handler_for_rescue(BroHub::Safe::ProtectedResource.new(:env))
+    assert_nil BroHub::Safe::SessionsController.handler_for_rescue(BroHub::Safe::ForbiddenCommand.new("x"))
+    assert_nil BroHub::Safe::ReviewsController.handler_for_rescue(BroHub::Safe::Error.new("x"))
+    assert_not_nil BroHub::Safe::SessionsController.handler_for_rescue(BroHub::Forbidden.new)
+
+    sign_in_as "staff"
+    get "/hub/safe"
+    assert_response :forbidden
+  end
+
+  private
+    def with_console_username(resolver)
+      original = BroHub.config.safe.console_username
+      BroHub.config.safe.console_username = resolver
+      yield
+    ensure
+      BroHub.config.safe.console_username = original
+    end
 end

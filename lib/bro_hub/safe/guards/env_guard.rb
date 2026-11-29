@@ -6,7 +6,8 @@ module BroHub::Safe
       FILTERED = "[FILTERED]".freeze
       KEYED = %i[ [] fetch ].freeze
       MULTI = %i[ values_at fetch_values slice ].freeze
-      DUMPS = %i[ to_h to_hash to_a each each_pair select filter reject values key ].freeze
+      DUMPS = %i[ to_h to_hash to_a each each_pair each_value select filter reject filter_map values key assoc rassoc invert
+                   except ].freeze
       # Shown whenever the console prints a value, not only when typed directly.
       DISPLAY = %i[ inspect ].freeze
 

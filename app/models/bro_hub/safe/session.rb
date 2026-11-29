@@ -25,13 +25,16 @@ module BroHub::Safe
     scope :awaiting_review, -> { where(review_status: :pending) }
 
     class << self
-      # Deletes old sessions and everything under them. Flagged ones stay unless told otherwise.
+      # Deletes old sessions and everything under them, including their rows in BroHub's audit log. Flagged ones stay
+      # unless told otherwise.
       def purge!(older_than: BroHub.config.safe.retention, keep_flagged: BroHub.config.safe.keep_flagged)
         return 0 if older_than.nil?
 
         scope = where(started_at: ...older_than.ago)
         scope = scope.where.not(review_status: :flagged) if keep_flagged
-        scope.find_each.sum { |session| session.destroy ? 1 : 0 }
+        purged_ids = scope.find_each.select(&:destroy).map(&:id)
+        BroHub::AuditEvent.for_feature(:safe).where(reference: purged_ids.map(&:to_s)).delete_all if purged_ids.any?
+        purged_ids.size
       end
     end
 

@@ -2,7 +2,7 @@ module BroHub::Safe
   class ReviewsController < ApplicationController
     def create
       session = Session.find(params[:session_id])
-      if !BroHub.config.safe.allow_self_audit && safe_user_label.to_s == session.username
+      unless safe_can_review?(session)
         return redirect_to safe_session_path(session), alert: "You can't review your own session."
       end
 

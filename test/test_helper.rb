@@ -53,9 +53,12 @@ module SafeTesting
     BroHub::Safe.recorder.finish_session
   end
 
-  # Runs the block the way the console would run typed code, from the "(irb)" file.
-  def typed(code, &)
-    BroHub::Safe.executor.execute(Array(code)) { eval(code, TOPLEVEL_BINDING, "(irb)", 1) }
+  # Runs code the way the console would run what someone typed, from the "(irb)" file, so the guards see it as
+  # typed at the console. Inside a recorded session: the current one, or one started (and finished) for it.
+  def typed(code)
+    return with_session { typed(code) } unless BroHub::Safe.recorder.session
+
+    BroHub::Safe.executor.execute([ code ], console_path: "(irb)") { TOPLEVEL_BINDING.eval(code, "(irb)", 1) }
   end
 
   # Replaces object.name for the block (no mocking library needed).

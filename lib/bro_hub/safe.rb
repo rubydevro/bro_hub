@@ -61,14 +61,29 @@ module BroHub
         Rails.logger&.error("BroHub::Safe: notification #{event} failed: #{error.class}: #{error.message}")
       end
 
-      # Freezes the configuration and this feature's own classes so they can't be monkey patched from a console.
+      # Freezes the configuration, this feature's own classes, this module and BroHub itself so they can't be
+      # monkey patched, or have a collaborator swapped for a fake, from a console. BroHub can be reached without
+      # typing its name (Rails::Engine.subclasses...module_parent), so freezing only the classes isn't enough.
+      #
+      # A frozen module can't take new constants or instance variables, so everything is loaded and built first:
+      # consoles don't eager load, and an autoload into a frozen namespace fails.
       def lock_down!
+        load_everything_before_freezing
         config.lock_down!
         [ Executor, Shield, Recorder, Supervisor, Validator, Validator::Validation, *Validator::VALIDATIONS,
           ParsedCommand, Terminal, Commands::Unlock, Commands::Lock, Guards::Guarded, Guards::SqlGuard,
           Guards::EnvGuard, Guards::FileGuard, Guards::MethodGuard, Guards::ConstGuard, Guards::CredentialsGuard,
           Guards::CredentialsGuard::Inspect, Guards::IrbContext ].each(&:freeze)
+        [ BroHub.config.env, BroHub.config.cache, BroHub.config.apm, BroHub.config, self, BroHub ].each(&:freeze)
       end
+
+      private
+        def load_everything_before_freezing
+          Rails.autoloaders.main.eager_load_namespace(BroHub) if defined?(Rails) && Rails.respond_to?(:autoloaders)
+          %i[ supervisor shield executor recorder validator ].each { |name| public_send(name) }
+          %i[ safe env cache apm ].each { |key| BroHub.config.public_send(key) }
+          %i[ registry skull_data_uri styles ].each { |name| BroHub.public_send(name) }
+        end
     end
   end
 end

@@ -17,7 +17,7 @@ module BroHub::Safe
       @session = Session.find(params[:id])
       @commands = @session.commands.includes(:unlock).chronological
       @reviews = @session.reviews.order(:id)
-      @can_review_this = can_review?(@session)
+      @can_review_this = safe_can_review?(@session)
       @next_session = filtered_sessions.review_pending.where.not(id: @session.id).chronological.first
     end
 
@@ -58,10 +58,6 @@ module BroHub::Safe
         Date.iso8601(value.to_s) if value.present?
       rescue ArgumentError
         nil
-      end
-
-      def can_review?(session)
-        BroHub.config.safe.allow_self_audit || safe_user_label.to_s != session.username
       end
   end
 end
