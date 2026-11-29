@@ -47,7 +47,58 @@ class BroHub::Generators::InstallGeneratorTest < Rails::Generators::TestCase
     assert_file "config/initializers/bro_hub.rb", /\A# mine\n\z/
   end
 
+  test "renders the chosen features, commenting out the rest" do
+    run_install "--features=env,safe", "--mount-path=/admin/bro"
+    assert_file "config/initializers/bro_hub.rb" do |content|
+      assert_includes content, "config.features = %i[ env safe ]"
+      assert_includes content, "# config.cache.can_view_keys"
+      assert_match(/^  config\.env\.can_review = /, content)
+      assert_match(/^  config\.safe\.can_audit = /, content)
+      assert_no_match(/^  config\.apm\.can_view/, content)
+    end
+  end
+
+  test "the rendered initializer sets the chosen features" do
+    run_install "--features=env,safe"
+    config = evaluate_initializer
+    assert_equal %i[ env safe ], config.features
+    assert config.env.can_review.call(Struct.new(:admin?).new(true))
+  end
+
+  test "the initializer for every feature evaluates without error" do
+    run_install "--features=env,safe,cache,apm"
+    config = evaluate_initializer
+    assert_equal %i[ env safe cache apm ], config.features
+  end
+
+  test "every commented setting names a real setting" do
+    run_install "--features=env,safe,cache,apm"
+    content = File.read(File.join(destination_root, "config/initializers/bro_hub.rb"))
+    content.scan(/^\s*# config\.(env|safe|cache|apm)\.(\w+)\s*(?:\+?=)/) do |key, setting|
+      assert BroHub::Configuration.new.public_send(key).respond_to?("#{setting}="), "#{key}.#{setting} does not exist"
+    end
+  end
+
+  test "rejects an unknown feature" do
+    assert_raises(Thor::Error) { run_install "--features=env,bogus" }
+  end
+
   private
+    # Runs the generated initializer against a fresh configuration, leaving the global one untouched.
+    def evaluate_initializer
+      config = BroHub::Configuration.new
+      source = File.read(File.join(destination_root, "config/initializers/bro_hub.rb"))
+      BroHub.singleton_class.alias_method :__configure, :configure
+      BroHub.define_singleton_method(:configure) { |&block| block.call(config) }
+      begin
+        eval(source, TOPLEVEL_BINDING, "bro_hub.rb") # rubocop:disable Security/Eval
+      ensure
+        BroHub.singleton_class.alias_method :configure, :__configure
+        BroHub.singleton_class.remove_method :__configure
+      end
+      config
+    end
+
     def run_install(*args)
       capture(:stdout) { generator([], args, destination_root: destination_root).invoke_all }
     end

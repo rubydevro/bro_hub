@@ -15,11 +15,15 @@ module BroHub
       class_option :mount_path, type: :string,
         desc: "Where to mount the dashboard (asked interactively when omitted, default #{DEFAULT_MOUNT_PATH})"
 
+      class_option :features, type: :string,
+        desc: "Comma separated features to turn on: #{BroHub::FEATURES.keys.join(", ")} " \
+              "(default: env, safe, cache, plus apm when the dead_bro gem is installed)"
+
       def copy_initializer
         if File.exist?(File.join(destination_root, "config/initializers/bro_hub.rb"))
           say_status :skip, "config/initializers/bro_hub.rb already exists, leaving it alone", :yellow
         else
-          copy_file "bro_hub.rb", "config/initializers/bro_hub.rb"
+          template "bro_hub.rb.tt", "config/initializers/bro_hub.rb"
         end
       end
 
@@ -41,12 +45,31 @@ module BroHub
 
           BroHub is installed. Next:
             1. bin/rails db:migrate (creates BroHub's tables)
-            2. Check config/initializers/bro_hub.rb (how to find the signed-in user, which features are on)
+            2. Check config/initializers/bro_hub.rb (which features are on, who may use each)
             3. Visit #{mount_path}. Each feature lives under #{mount_path}/<feature>, the combined audit log under #{mount_path}/audit
         TEXT
       end
 
       private
+        def features
+          @features ||= begin
+            chosen = options[:features].to_s.split(",").map { |key| key.strip.to_sym }.reject { |key| key == :"" }
+            chosen = default_features if options[:features].nil?
+            unknown = chosen - BroHub::FEATURES.keys
+            raise Thor::Error, "Unknown feature #{unknown.first}. Choose from #{BroHub::FEATURES.keys.join(", ")}." if unknown.any?
+            chosen.uniq
+          end
+        end
+
+        def default_features
+          %i[ env safe cache ] + (Gem.loaded_specs["dead_bro"] ? %i[ apm ] : [])
+        end
+
+        # A line of the initializer: live when the feature is on, commented out when it is off.
+        def feature_line(key, line)
+          features.include?(key) ? "  #{line}" : "  # #{line}"
+        end
+
         def routes_source
           path = File.join(destination_root, "config/routes.rb")
           File.exist?(path) ? File.read(path) : ""

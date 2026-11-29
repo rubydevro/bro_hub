@@ -1,0 +1,111 @@
+BroHub.configure do |config|
+  config.features = %i[ <%= features.join(" ") %> ]   # add :apm to see DeadBro stats (needs gem "dead_bro")
+
+  # Who is signed in. The default calls current_user, then Current.user.
+  # config.current_user = ->(controller) { controller.current_user }
+
+  # What to show at the top right.
+  # config.user_label = ->(user) { user.email }   # Rails 8 auth generator: user.email_address (also tried by default)
+
+  # Which controller the dashboard's own pages inherit from (so your authentication runs).
+  # config.parent_controller = "::ApplicationController"
+
+  # Reject plain HTTP (secret values and cache contents travel through the browser).
+  # config.require_ssl = Rails.env.production?
+
+  # --- EnvBro: propose and review credentials changes ------------------------------------------
+  # People propose changes to this environment's encrypted credentials without holding the key.
+  # Who may do what. Each lambda gets the signed in user (nil when signed out). Everything is denied by default.
+<%= feature_line :env, "config.env.can_review = ->(user) { user.try(:admin?) }" %>   # upload a proposal and see what changed
+  # config.env.can_create = ->(user) { user.try(:developer?) }  # propose new keys
+  # config.env.can_update = ->(user) { user.try(:developer?) }  # propose new values for existing keys
+  # config.env.can_destroy = ->(user) { user.try(:developer?) } # propose removing keys
+  # config.env.can_reveal = ->(user) { user.try(:admin?) }      # see actual values in a review (audited)
+  # Higher includes lower: review includes create/update/destroy, reveal includes everything.
+  # config.env.can_propose = ->(user) { ... } sets create, update and destroy in one go.
+
+  # Top-level credentials key holding proposal metadata. nil disables it, along with the outdated-base
+  # warning and deployment tracking by proposal id.
+  # config.env.metadata_key = "env_bro"
+
+  # Record on boot when the running credentials came from an EnvBro proposal.
+  # config.env.track_deployments = true
+
+  # --- SafeBro: audit production console sessions ----------------------------------------------
+  # Nobody may review sessions until you say so. Who is signed in comes from config.current_user.
+<%= feature_line :safe, "config.safe.can_audit = ->(user) { user.try(:admin?) }" %>
+  # config.safe.allow_self_audit = false
+
+  # Consoles started in these environments are recorded and guarded.
+  # config.safe.protected_environments = %w[ production ]
+
+  # How SafeBro learns who is at the console. Set it where you can trust it: with SSH,
+  # `environment="CONSOLE_USER=jane"` on the key in authorized_keys. A SetEnv from the
+  # client can be set to anything.
+  # config.safe.username_resolver = -> { ENV["CONSOLE_USER"] }
+  # config.safe.ask_for_username_if_empty = false
+
+  # Where the person connected from, stored with the session. Default: CONSOLE_CLIENT_IP, then SSH_CLIENT.
+  # Inside a container pass it in, e.g. `docker run -e CONSOLE_CLIENT_IP="${SSH_CLIENT%% *}" ...`.
+  # config.safe.client_ip_resolver = -> { ENV["CONSOLE_CLIENT_IP"] }
+
+  # What is protected until someone runs unlock!
+  # config.safe.protected_resources = %i[ encrypted_data credentials env files network ]
+  # config.safe.protected_urls = [ "redis://cache.internal:6379", "https://search.internal:9200" ]
+  # config.safe.protected_env_patterns += [ /STRIPE/ ]
+  # config.safe.protected_file_patterns += [ %r{config/.*\.pem\z} ]
+
+  # Guardrails
+  # config.safe.forbidden_methods += [ "Kernel#open" ]
+  # config.safe.suspicious_terms += [ "DROP TABLE" ]
+
+  # Sessions older than this are removed by BroHub::Safe::PurgeJob (schedule it) or
+  # `bin/rails bro_hub:safe:purge`. Flagged sessions are kept. nil keeps everything.
+  # config.safe.retention = 90.days
+  # config.safe.keep_flagged = true
+
+  # Also record `rails runner` invocations as sessions.
+  # config.safe.audit_runner = false
+
+  # --- CacheBro: browse, inspect and purge the Redis cache -------------------------------------
+  # Who may do what. Each lambda gets the signed in user (nil when signed out). Everything is denied by default.
+<%= feature_line :cache, "config.cache.can_view_keys = ->(user) { user.try(:admin?) }" %>   # open CacheBro, search keys, see TTL and size
+  # config.cache.can_view_values = ->(user) { user.try(:admin?) } # reveal what a key holds (audited). Values can hold personal data
+  # config.cache.can_delete = ->(user) { user.try(:admin?) }      # delete one key
+  # config.cache.can_purge = ->(user) { user.try(:admin?) }       # delete every key matching a pattern
+  # config.cache.can_flush = ->(user) { user.try(:admin?) }       # delete everything in the store's namespace
+  # config.cache.can_audit = ->(user) { user.try(:admin?) }       # read the audit log
+  # Higher includes lower: flush includes purge and delete, purge includes delete, and all of them include
+  # view_keys. view_values and audit stand alone.
+
+  # Which cache stores to manage. The name shows in the UI and the audit log. Only Rails' :redis_cache_store
+  # is supported, and it should have a `namespace:` so CacheBro stays out of keys that aren't the cache's.
+  # config.cache.stores = { "Rails.cache" => -> { Rails.cache } }
+  # config.cache.stores = { "App cache" => -> { Rails.cache }, "Sessions" => -> { MySessionCache } }
+
+  # Destructive actions that need a typed reason (kept in the audit log): any of :reveal, :delete, :purge, :flush.
+  # config.cache.reason_required_for = %i[ purge flush ]
+
+  # A single purge deletes at most this many keys, then stops (run it again for more).
+  # config.cache.max_purge_keys = 100_000
+
+  # --- DeadBro: performance stats from the dead_bro gem ----------------------------------------
+  # Reads with the API key the dead_bro gem already uses, so there is nothing to configure except who may look.
+  # The pages show SQL statements, exception messages and request paths, so keep it to people who can already
+  # see that. Needs gem "dead_bro" and :apm in config.features.
+<%= feature_line :apm, "config.apm.can_view = ->(user) { user.try(:admin?) }" %>
+
+  # Seconds a response from DeadBro is cached in Rails.cache (0 = off).
+  # config.apm.cache_ttl = 30
+
+  # Only if you need to override what the dead_bro gem uses:
+  # config.apm.api_key = ENV["DEAD_BRO_API_KEY"]
+  # config.apm.base_url = "https://www.deadbro.com"
+end
+
+# Get told when a console session needs attention (events: session_started, unlocked, command_flagged,
+# session_flagged):
+#
+# ActiveSupport::Notifications.subscribe("command_flagged.bro_hub_safe") do |*, payload|
+#   SecurityMailer.console_flag(payload[:session], payload[:reason]).deliver_later
+# end
