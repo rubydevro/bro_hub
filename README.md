@@ -1,254 +1,260 @@
 # BroHub
 
-One dashboard shell for the Bro gems ([EnvBro](https://github.com/rubydevro/env_bro), [SafeBro](https://github.com/rubydevro/safe_bro), [CacheBro](https://github.com/rubydevro/cache_bro), and whatever comes next).
+One Rails engine, one mount point, one sidebar and one audit log for four tools you can turn on one by one: EnvBro, SafeBro, CacheBro and DeadBro.
 
-- **One mount point.** `/bro_hub/safe_bro`, `/bro_hub/env_bro`, ... BroHub mounts the gems' engines itself.
-- **One look.** Top bar, sidebar, breadcrumb bar and page styles are shared, so every gem feels the same.
-- **One sidebar.** Each gem registers its pages and shows up as a section. A section only appears for people allowed to use it.
-- **One place for "who is signed in".** Set it once for all gems.
-- **One audit log.** Every Bro gem writes its audit trail to one table, and BroHub shows them together.
+| Feature | Key | URL | What it does |
+| --- | --- | --- | --- |
+| **SafeBro** · audit | `:safe` | `/<mount>/safe` | Records every production console session (who, why, every command, encrypted at rest), locks sensitive data until `unlock!`, checks commands before they run, and gives reviewers a UI to approve or flag sessions. |
+| **EnvBro** · config | `:env` | `/<mount>/env` | Propose changes to Rails encrypted credentials without holding the key. A reviewer uploads the proposed file and sees which keys changed, values masked unless revealed. |
+| **DeadBro** · performance | `:apm` | `/<mount>/apm` | Your DeadBro stats (endpoints, errors, SQL, findings, deploys, status) inside the dashboard. Needs the separate `dead_bro` gem. |
+| **CacheBro** · cache | `:cache` | `/<mount>/cache` | Browse, inspect, delete and purge your Rails Redis cache, every action audited. |
 
-It is a shell, not a security boundary: hiding a section is navigation. Every Bro gem still authorizes its own pages.
+The combined audit log of every feature is at `/<mount>/audit`. A feature that is off has no routes, no sidebar section, no console patches, and does nothing at boot.
 
-Rails 7.1+, Ruby 3.2+. One table (the audit log), no JavaScript, no asset pipeline.
+BroHub is a shell, not a security boundary: hiding a section is navigation. Every page checks its own permission.
+
+Rails 7.1+, Ruby 3.2+, IRB 1.13+. Never stores secret values, cache values or console command text in the audit log: key names, patterns, counts and reasons only.
+
+> **Read [What this is not](#what-this-is-not).** SafeBro is a deterrent and an audit trail. It is not a sandbox.
 
 ## Install
 
 ```ruby
+# Gemfile
 gem "bro_hub"
 ```
 
-Minimum versions: **env_bro 0.2.0** and **safe_bro 0.1.0**. Older EnvBro (0.1.x) has no BroHub support: the installer skips
-it with a warning and leaves its old mount alone, so `bundle update env_bro` first.
-
 ```sh
-bin/rails generate bro_hub:install
+bundle install
+bin/rails g bro_hub:install [--features=env,safe] [--mount-path=/bro_hub] [--migrate]
 ```
 
-This sets up the whole dashboard in one go:
+The generator writes `config/initializers/bro_hub.rb`, mounts the engine (`mount BroHub::Engine => "/bro_hub"`), copies the migration and prints next steps. Without `--features` it asks for each feature in a terminal; otherwise it turns on env, safe and cache, plus apm when the `dead_bro` gem is installed. Without `--migrate` it asks whether to run `bin/rails db:migrate` (in a terminal) or leaves it to you. It never overwrites an existing initializer or mount, so running it again is safe, and is how an upgrade picks up new migrations.
 
-1. adds `config/initializers/bro_hub.rb` and copies the audit table migration (run `bin/rails db:migrate` afterwards),
-2. mounts BroHub (it asks where, default `/bro_hub`; or `--mount-path=/ops/bro`):
-   ```ruby
-   mount BroHub::Engine => "/bro_hub"
-   ```
-3. offers to comment out old direct mounts such as `mount SafeBro::Engine`, since BroHub now mounts those gems itself
-   (`--remove-direct-mounts` says yes without asking; without a terminal the lines are left alone with a warning),
-4. runs the installer of every Bro gem in your Gemfile (SafeBro's initializer and migrations, EnvBro's, ...).
+Then say who may do what. **Everything is denied until you say so** (see [Configuration](#configuration)). If the tables are missing, every hub page renders a 503 telling you to run `bin/rails g bro_hub:install` and `bin/rails db:migrate`.
 
-Existing config is never overwritten: if `config/initializers/bro_hub.rb` (or `env_bro.rb` / `safe_bro.rb`) is there already,
-it is skipped, and `--skip` / `--force` / `--pretend` are passed on to every gem's installer. In scripts and agents, pass
-`--skip` and `--mount-path=...` so nothing waits on a prompt.
+### Turning a feature on later
 
-You can also run a gem's own installer on its own: `bin/rails generate safe_bro:install` sets up BroHub first, then SafeBro.
-Running both, in any order, mounts BroHub once.
-
-Who is signed in: the default calls `current_user` on your controller, and falls back to `Current.user` (the Rails 8
-authentication generator has only that). The top-right label tries `email`, `email_address` (Rails 8) then `name`.
+Add it to `config.features` in the initializer and set its permissions:
 
 ```ruby
-# config/initializers/bro_hub.rb
 BroHub.configure do |config|
-  config.current_user = ->(controller) { controller.current_user }   # default: calls current_user if present
-  config.user_label   = ->(user) { user.email }
-  config.parent_controller = "::ApplicationController"
+  config.features = %i[ env safe cache apm ]
 end
 ```
 
-Opening `/bro_hub` sends people to the first section they may use.
+The `:apm` feature needs `gem "dead_bro"` in your Gemfile; without it BroHub raises an error at boot that says so. Re-run `bin/rails g bro_hub:install` and `bin/rails db:migrate` after upgrading the gem.
 
-## The Bro gems
+## Configuration
 
-Each gem is a mountable Rails engine that registers itself with BroHub. Add the gems you want to your Gemfile and run
-`bin/rails generate bro_hub:install`: BroHub finds every registered gem that ships an installer and runs it.
+Everything is in `config/initializers/bro_hub.rb`, as `BroHub.configure { |config| ... }`, readable afterwards as `BroHub.config.<key>`.
 
-| Gem | Section | What it does |
-| --- | --- | --- |
-| [EnvBro](https://github.com/rubydevro/env_bro) | `/bro_hub/env_bro` | Credentials and environment values, with its own approval flow. |
-| [SafeBro](https://github.com/rubydevro/safe_bro) | `/bro_hub/safe_bro` | Audits production console sessions: sessions, flagged commands, rules. |
-| [CacheBro](https://github.com/rubydevro/cache_bro) | `/bro_hub/cache_bro` | Browse, inspect and purge the Rails Redis cache, with every action audited. |
+### Shared settings
 
-### How it fits together
+| Setting | What it does |
+| --- | --- |
+| `features` | Which features are on, any of `:safe :env :apm :cache`. Default none. |
+| `current_user` | `->(controller) { user }`. Default calls `current_user`, then `Current.user` (Rails 8 authentication generator). |
+| `user_label` | `->(user) { text }` shown top right. Default tries `email`, `email_address`, `name`. |
+| `parent_controller` | Controller the hub's pages inherit from, so your authentication runs. Default `"::ApplicationController"`. |
+| `require_ssl` | Refuse plain HTTP. Default `Rails.env.production?`. |
+| `brand_name`, `brand_url` | The "powered by" link. Default DeadBro. |
 
-1. A gem calls `BroHub.register` in its engine, before routes are drawn. That adds its section to the sidebar and tells BroHub which engine to mount.
-2. BroHub mounts each registered engine under its own path (`<mount>/<key>`). You mount only `BroHub::Engine`.
-3. Gem controllers include `BroHub::ControllerBase` and name their section, so pages render inside the shared shell.
-4. Who is signed in comes from BroHub's `current_user` setting. Each gem keeps its own permissions, and a sidebar section only shows for people the gem allows.
-5. BroHub keeps one table, the shared audit log, in your app's database (its migration is copied by the installer). SafeBro also keeps its session tables.
+Every hub response sends `Cache-Control: no-store`. Permissions are lambdas that receive the signed-in user (nil when signed out). A feature's section only shows for people holding one of its permissions.
 
-### CacheBro
+### SafeBro (`BroHub.config.safe`)
+
+Audited, guarded Rails console access, with a built-in review UI. It covers what [console1984](https://github.com/basecamp/console1984) and [audits1984](https://github.com/basecamp/audits1984) do together.
 
 ```ruby
-gem "bro_hub"
-gem "cache_bro"
+config.safe.can_audit = ->(user) { user.admin? }   # who may review sessions
 ```
+
+Nothing is installed by loading the gem. Protection starts when a console starts, in `config.safe.protected_environments` (default `production`).
+
+**Telling SafeBro who is at the console.** It reads `CONSOLE_USER`. A name is only as trustworthy as whatever sets it. Prefer the server setting it:
+
+```
+# ~/.ssh/authorized_keys on the server, one line per person
+environment="CONSOLE_USER=jane" ssh-ed25519 AAAA... jane@laptop
+```
+
+(needs `PermitUserEnvironment yes` in `sshd_config`). A client-side `SetEnv` works too, but then anyone can claim to be anyone. With no `CONSOLE_USER` the console refuses to start. Use `username_resolver = -> { ... }`, or `ask_for_username_if_empty = true` to ask on the terminal. With no terminal, set `CONSOLE_REASON` (for example `CONSOLE_REASON="deploy check" rails console`); `unlock!` always needs a terminal.
+
+**What it looks like**
+
+```
+$ rails console
+You have access to production data here. That's a big deal. ...
+jane, why are you using this console today?
+> Fixing invoice 12, ticket #4521
+
+myapp(prod):002> ENV["STRIPE_SECRET_KEY"]
+SafeBro: flagged for review - Access to env is protected. (STRIPE_SECRET_KEY) Run unlock! ...
+
+myapp(prod):003> unlock! :env
+> Ticket #4521: customer asked us to rotate their key
+Unlocked. We pay extra close attention to everything you do now. Type lock! to protect it again.
+```
+
+| Command | What it does |
+| --- | --- |
+| `unlock!` | Unlock everything. Asks for a justification and records it. |
+| `unlock! :credentials` | Unlock only some resources (`encrypted_data`, `credentials`, `env`, `files`, `network`). |
+| `lock!` | Lock again. |
+
+**What is protected** (`protected_resources`, all on by default)
+
+| Resource | While locked |
+| --- | --- |
+| `encrypted_data` | Active Record encrypted attributes read as ciphertext and can't be written. |
+| `credentials` | `Rails.application.credentials`, `secret_key_base`, `key_generator`, `message_verifier` and the encrypted file classes raise when called from the console. |
+| `env` | `ENV["SOME_SECRET"]` raises for names matching `protected_env_patterns`. Dumping `ENV` (`to_h`, `each`, `each_value`, `except`, `filter_map`, `inspect`, ...) filters those values. |
+| `files` | `master.key`, `credentials/*.key` and `.env*` files can't be read or copied. |
+| `network` | Connections to `protected_urls` fail, including writes on connections opened earlier. |
+
+Library code is not affected: Rails reading its credentials while it runs your command works. Only calls made directly from what the person typed are blocked, except `network` and `inspect`, which apply to anything running during a command.
+
+**Guardrails.** Each command is checked before it runs. Blocked: reopening protected classes, referencing `BroHub`/`IRB`/`ObjectSpace`, and calling `eval`, `Binding#eval`, `instance_eval`, `class_eval`, `system`, `exec`, `spawn`, backticks, `IO.popen`, and others. `load` is blocked at runtime when called from the console. Flagged: commands mentioning `secret`, `credentials`, `ENV`, `master.key`, ... run but are marked suspicious. Runtime backstops cover `send(:eval, ...)` and `Object.const_get("Bro" + "Hub")`. The audit trail can't be touched: SQL mentioning BroHub's tables, `raw_connection` and `with_raw_connection` are protected. SafeBro's classes and config are frozen once installed.
+
+| Setting | Default and purpose |
+| --- | --- |
+| `protected_environments` | `%w[production]`. Consoles in these environments are recorded and guarded. |
+| `enabled` | Force on or off regardless of environment. |
+| `audit_runner` | `false`. Also record `rails runner` as sessions (`CONSOLE_USER` and `CONSOLE_REASON` are used if set). Runners aren't shielded. |
+| `username_resolver`, `ask_for_username_if_empty` | See above. |
+| `client_ip_resolver` | Where the person connected from. Default `CONSOLE_CLIENT_IP`, then `SSH_CLIENT` / `SSH_CONNECTION`; anything that isn't an IP is ignored. Behind a container wrapper pass it in: `docker run -e CONSOLE_USER -e CONSOLE_CLIENT_IP="${SSH_CLIENT%% *}" ...`. |
+| `protected_resources`, `protected_urls`, `protected_env_patterns`, `protected_file_patterns` | What is locked. |
+| `forbidden_reopening`, `forbidden_constants`, `forbidden_methods`, `runtime_only_methods`, `suspicious_terms` | Guardrails, for example `config.safe.forbidden_methods += [ "Kernel#open" ]`, `config.safe.forbidden_constants[:locked] += [ "Net::HTTP" ]`, `config.safe.suspicious_terms += [ "DROP TABLE" ]`. |
+| `freeze_internals` | `true`. Freeze the classes and config once installed. |
+| `can_audit` | `->(user) { }` may review sessions. Denied by default. |
+| `allow_self_audit` | `false`. May a reviewer approve their own sessions. |
+| `console_username` | `->(user) { name }` the name a hub user goes by at the console, so nobody reviews their own sessions. Default `BroHub.config.user_label`. |
+| `retention`, `keep_flagged` | `90.days`, `true`. Sessions older than this are removed (flagged ones kept). `nil` keeps everything. |
+| `encryption_key` | 32 bytes (or a lambda) encrypting recorded commands. Default derived from `secret_key_base`. |
+| `welcome_message`, `unlock_prompt`, `unlocked_message`, `locked_message` | Texts shown in the console. |
+
+**Reviewing sessions** at `/<mount>/safe`: Sessions (filterable; open one to read it and approve it or flag it with notes), Flagged commands, Unlocks (who, which resources, the reason) and Rules (a read-only view of what's locked, blocked and flagged). Reviews are append-only: the latest decides the status and the history is kept. Command text and notes are encrypted at rest. When a session is purged, the hub audit trail rows for it are removed too.
+
+**Retention.** Schedule `BroHub::Safe::PurgeJob` (daily) or run `bin/rails bro_hub:safe:purge`.
+
+**Notifications.** SafeBro instruments `ActiveSupport::Notifications` with `<event>.bro_hub_safe`:
+
+| Event | Payload |
+| --- | --- |
+| `session_started.bro_hub_safe` | `session:` |
+| `unlocked.bro_hub_safe` | `session:`, `unlock:` |
+| `command_flagged.bro_hub_safe` | `session:`, `command:`, `status:`, `reason:` |
+| `session_flagged.bro_hub_safe` | `session:`, `reviewer:`, `notes:` |
+
+```ruby
+ActiveSupport::Notifications.subscribe(/\.bro_hub_safe\z/) do |name, _start, _finish, _id, payload|
+  SecurityMailer.console_event(name, payload).deliver_later
+end
+```
+
+**For gem authors.** Anything sensitive your gem exposes can use the same lock: add `config.safe.protected_resources += [ :billing ]` in the host app, and call `BroHub::Safe.guard!(:billing)` before revealing something. It does nothing outside a console command, and raises inside one until the person runs `unlock! :billing`.
+
+#### What this is not
+
+Ruby is too dynamic to sandbox. Someone determined who has a console on your production box can get around the static checks and the runtime guards, for example by reading process memory, speaking to the database driver directly, using `dbconsole`, or loading code from disk. SafeBro raises the cost, catches mistakes, makes honest people stop and explain, and leaves a record that dishonest attempts show up in. That's valuable, but it's not a boundary.
+
+Specifically:
+
+- Someone at the console can still reach SafeBro's own objects and change their state with `instance_variable_set`. That is flagged for review, not blocked.
+- Code run outside the console (a `require` of a file, ERB) isn't seen by the console-call guards.
+- `reload!` and `debug=` don't work once internals are frozen. `config.safe.freeze_internals = false` turns freezing off.
+
+If you need a boundary, build it outside Ruby:
+
+- Don't leave the credentials key on machines people shell into. Deliver it to the app process only.
+- Give console users a database role that can't read what they shouldn't.
+- Control who can SSH in, and set `CONSOLE_USER` from the server side.
+- Have a reviewer actually review sessions. An unreviewed audit trail deters nothing.
+
+Not covered: `rails dbconsole`, a raw `psql`/`mysql` session, other process managers or shells, and Pry (SafeBro hooks IRB).
+
+If you switch from console1984 + audits1984, don't run both: both hook IRB and would record every command twice. Their `console1984_*` and `audits1984_*` tables are not read or migrated; keep them as long as you need the history. Map `protected_environments` to the same option and the auditor check to `config.safe.can_audit`.
+
+### EnvBro (`BroHub.config.env`)
+
+Propose changes to Rails encrypted credentials without holding the key. EnvBro manages the credentials of the environment it runs in (`production.yml.enc` on production). It never writes to the credentials file.
+
+1. **Propose.** The user sees key names, never values. EnvBro decrypts the deployed file in memory, applies the changes, re-encrypts it with the same key and returns it as a download to commit on a branch.
+2. **Metadata.** The new file includes a top-level key (`config.env.metadata_key`, default `env_bro`) with a proposal id, the SHA-256 of the file it was built on, the author, the time and the declared changes.
+3. **Review.** The reviewer uploads the proposed file and sees added, changed and removed keys, values masked unless revealed. *Outdated base* appears when it was built on a different version than the one compared against; *not built with EnvBro* when it has no metadata.
+4. **Audit.** Proposals, reviews and every reveal go to the audit log with key names only.
+5. **Deployment tracking.** On boot EnvBro records when the running credentials came from a proposal, so the log shows each as *live since ...*, *deployed, replaced since*, *superseded* or *not deployed yet*. Every deployment is recorded, so rollbacks show the right live proposal. The check never stops the app from booting.
+
+```ruby
+config.env.can_review  = ->(user) { user.admin? }      # upload a proposal and see what changed
+config.env.can_create  = ->(user) { user.developer? }  # propose new keys
+config.env.can_update  = ->(user) { user.developer? }  # propose new values
+config.env.can_destroy = ->(user) { user.developer? }  # propose removing keys
+config.env.can_reveal  = ->(user) { user.admin? }      # see actual values in a review (audited)
+```
+
+Higher includes lower: review includes create, update and destroy; reveal includes everything. `config.env.can_propose = ->(user) { ... }` sets create, update and destroy at once. Other settings: `metadata_key` (`nil` disables metadata, the outdated-base warning and deployment tracking), `track_deployments` (default `true`), `max_upload_bytes` (default 1 MB).
+
+### CacheBro (`BroHub.config.cache`)
+
+Browse, inspect and purge the Rails **Redis** cache: search keys (plain text matches anywhere, `*` and `?` make a pattern), see expiry and size, reveal a value (its own permission, always audited), delete one key, purge a pattern (you see the count and a sample first), flush a store's namespace (you type its name to confirm).
+
+Give your cache store a namespace, so CacheBro stays out of keys that aren't the cache's:
+
+```ruby
+config.cache_store = :redis_cache_store, { url: ENV["REDIS_URL"], namespace: "myapp" }
+```
+
+Without one you get a warning and Flush is disabled.
+
+```ruby
+config.cache.can_view_keys   = ->(user) { user.developer? }  # open CacheBro, search keys, TTL and size
+config.cache.can_view_values = ->(user) { user.senior? }     # reveal values (audited; may hold personal data)
+config.cache.can_delete      = ->(user) { user.developer? }
+config.cache.can_purge       = ->(user) { user.senior? }
+config.cache.can_flush       = ->(user) { user.admin? }
+config.cache.can_audit       = ->(user) { user.admin? }
+```
+
+Higher includes lower: flush includes purge and delete, purge includes delete, and all include view_keys. `can_view_values` and `can_audit` stand alone. Other settings: `stores` (`{ "Name" => -> { store } }`, only `:redis_cache_store` is supported), `reason_required_for` (any of `:reveal :delete :purge :flush`, default `%i[purge flush]`), `max_purge_keys` (100,000), `page_size`, `scan_count`, `scan_budget`, `value_preview_length`, `audit_sample_size`.
+
+### DeadBro (`BroHub.config.apm`)
+
+Reads DeadBro with the API key the `dead_bro` gem already uses, so there is nothing to configure except who may look. Pages: Overview, Endpoints, Errors, SQL queries, Findings, Deploys and Status. The pages show SQL, exception messages and request paths, so keep it to people who can already see that. It keeps no audit trail of its own.
+
+```ruby
+config.apm.can_view = ->(user) { user.admin? }
+```
+
+Other settings: `cache_ttl` (seconds a response is cached in `Rails.cache`, default 30, 0 = off), `api_key`, `base_url`, `open_timeout`, `read_timeout`. Needs `gem "dead_bro"` and `:apm` in `config.features`.
+
+### Audit log
+
+Every feature writes its key moments (a proposal, a reveal, a purge, a session starting, an unlock with its justification, a reviewer's verdict) to one table, shown at `/<mount>/audit`. People only see the rows of features whose audit they may read. Rows are append-only.
+
+## Uninstall
 
 ```sh
-bin/rails generate bro_hub:install     # or: bin/rails generate cache_bro:install
-bin/rails db:migrate                    # creates the audit table
+bin/rails g bro_hub:uninstall [--force]
+bin/rails db:migrate
 ```
 
-CacheBro works on a Redis cache store (`config.cache_store = :redis_cache_store`) and needs bro_hub 0.1.2 or newer. Give the store a `namespace:`: keys are shown without it, and Flush only works when there is one.
-
-| Page | What you can do |
-| --- | --- |
-| Keys | Search by text or with `*` and `?`, see expiry and size, reveal a value, delete a key. |
-| Purge | Delete every key matching a pattern, after a preview with the match count and a sample. |
-| Flush | Delete every key in the store's namespace (type the store name to confirm). |
-| Audit log | Every reveal, delete, purge and flush, with who, when, what and why. Filter and open any entry. |
-
-Permissions are plain lambdas, all `false` until you set them (no Pundit needed):
-
-```ruby
-# config/initializers/cache_bro.rb
-CacheBro.configure do |config|
-  config.can_view_keys   = ->(user) { user.developer? }
-  config.can_view_values = ->(user) { user.lead? }       # values can hold personal data
-  config.can_delete      = ->(user) { user.lead? }
-  config.can_purge       = ->(user) { user.lead? }
-  config.can_flush       = ->(user) { user.admin? }
-  config.can_audit       = ->(user) { user.auditor? }
-end
-```
-
-A higher permission includes the lower ones: flush includes purge, purge includes delete, and any of them includes viewing keys. Viewing values and auditing stand alone.
-
-How it stays safe:
-
-- Keys are found with Redis `SCAN` (never `KEYS`), a page at a time.
-- Everything is limited to the store's namespace, so a purge or flush cannot touch other keys in the same Redis.
-- Revealing a value is a POST and is written to the audit log before the value is shown. If the audit write fails, nothing is revealed.
-- Purge and flush ask for a reason by default, and a purge stops at 100,000 keys. A purge that fails partway is still logged, with the count so far.
-- The audit log is append-only and records keys and patterns, never values.
-
-See the [CacheBro README](https://github.com/rubydevro/cache_bro) for every setting.
-
-## The audit log
-
-Every Bro gem that keeps an audit trail writes it to one table, `bro_hub_audit_events`, through `BroHub::Audit.record`.
-BroHub shows them together under `<mount>/audit`: filter by gem, event, user or text, and open any entry. Each person
-sees the rows of the gems they may audit, and nothing else. Entries are append-only and hold names and patterns, never
-secret values. Gems without an audit trail (DeadBroHub) simply don't appear.
-
-| Column | Meaning |
-| --- | --- |
-| `source` | the gem (`env_bro`, `safe_bro`, `cache_bro`) |
-| `event`, `user_label`, `environment`, `created_at` | what happened, who did it, where, when |
-| `context` | where it happened inside the gem: a cache store name, a console host |
-| `target`, `count`, `reason`, `ip` | what it happened to, how many, why, from where |
-| `reference`, `digest`, `parent_id` | links for gems that tie rows together (EnvBro: a proposal's token, its file's digest, its deployment) |
-| `details` | anything else, as JSON |
-
-Upgrading from 0.1: run `bin/rails g bro_hub:install` and `bin/rails db:migrate` to create the table. The gems that
-use it (env_bro 0.3, safe_bro 0.3, cache_bro 0.2) need bro_hub 0.2.
-
-## For gem authors: plugging in
-
-**1. Register your section** (in your engine file, so it runs before routes are drawn):
-
-```ruby
-BroHub.register :safe_bro,
-  label: "SafeBro · audit",              # sidebar heading
-  name: "SafeBro",                       # breadcrumb (default: label up to the "·")
-  accent: :red,                          # :red :green :violet :amber :blue, or "#hex"
-  engine: "SafeBro::Engine",             # BroHub mounts it at /<key>
-  order: 10,                             # lower comes first
-  visible_to: ->(user) { SafeBro.config.can_audit.call(user) },
-  audit_visible_to: ->(user) { SafeBro.config.can_audit.call(user) },   # who sees your rows in the hub's audit log (leave out: none)
-  items: [
-    { label: "Sessions", path: "/", badge: -> { SafeBro::Session.pending.count } },
-    { label: "Flagged commands", path: "/flagged" },
-    { label: "Rules", path: "/rules", match: %r{\A/rules} },
-    { label: "Raw export", path: "/export", visible_to: ->(user) { user.admin? } }   # per-item visibility
-  ]
-```
-
-- `path` is relative to your engine. Badges are hidden when `nil` or `0`, and a badge that raises is skipped.
-- Active item: exact match for `"/"`, prefix match otherwise, or your own `match:` regexp.
-- A section only shows up in the shared sidebar when you pass `engine:` (BroHub then knows where it lives). A gem the host mounts elsewhere still gets the shell, with just its own section.
-- Never put anything that came from a user in `accent` or `label`. `accent` is validated; `label` is escaped.
-
-**2. Render inside the shell:**
-
-```ruby
-class SafeBro::ApplicationController < ::ApplicationController
-  include BroHub::ControllerBase
-  bro_hub_section :safe_bro
-end
-```
-
-`BroHub::ControllerBase` includes `BroHub::Layout` (the layout, and `bro_hub_user`), turns on CSRF protection and opts out of the host app's Pundit `verify_authorized` checks, so every Bro controller behaves the same under any host `ApplicationController`. Override it if your gem has its own idea of who is signed in.
-
-**3. Write your audit trail to the shared table** (no migration of your own):
-
-```ruby
-BroHub::Audit.record(source: :cache_bro, event: :keys_purged, user: "jane@example.com",
-  context: "Rails.cache", target: "posts/*", count: 12, reason: "stale", sample: [ "posts/1" ])
-```
-
-It fails closed: when the row can't be written the error is raised, so an action that must not go unaudited stops.
-To read your own rows, subclass the model with a default scope:
-
-```ruby
-class CacheBro::AuditEvent < BroHub::AuditEvent
-  default_scope { where(source: "cache_bro") }
-  validates :event, inclusion: { in: %w[ keys_purged ] }
-end
-```
-
-In your tests: `require "bro_hub/testing"; BroHub::Testing.load_schema` creates the table, and
-`BroHub::Testing.record_rails_commands` stubs BroHub's installer in generator tests.
-
-**4. Give your gem an installer** that sets up BroHub first, then itself. Name it `<section key>:install` so
-`bro_hub:install` finds it:
-
-```ruby
-# lib/generators/safe_bro/install/install_generator.rb
-require "generators/bro_hub/installable"
-
-class SafeBro::Generators::InstallGenerator < Rails::Generators::Base
-  include BroHub::Generators::Installable   # keep this first: it adds the BroHub step and --mount-path
-
-  def copy_initializer ... end
-  def next_steps
-    say "Visit #{bro_hub_path}/safe_bro"    # bro_hub_path: where BroHub ended up
-  end
-end
-```
-
-**5. Fill in the page:**
-
-```erb
-<% bro_hub_crumb "Console sessions", "#5" %>                         <%# "SafeBro / Console sessions / #5" %>
-<% content_for :bro_hub_crumb_actions do %>
-  <%= bro_hub_crumb_link "← All sessions", sessions_path %>         <%# right side of the bar %>
-<% end %>
-
-<%= bro_hub_hero eyebrow: "console · web-1 (pid 4417)", title: "Session #5", subtitle: "Pending",
-      subtitle_tone: :green,                                        # :red :green :amber :violet :muted
-      lead: "jane was on a production console for 1m.",
-      stats: [ [ 4, "unlocks", :amber ], [ 6, "flagged commands", :red ] ] %>
-```
-
-Page styles are plain CSS classes prefixed `bh-` (see `lib/bro_hub/styles.css`): `bh-block`, `bh-split`, `bh-table`/`bh-row`, `bh-tag`, `bh-filters`, `bh-input`, `bh-btn`, `bh-seg`, `bh-log`/`bh-cmd`, `bh-dl`, `bh-pager`, and so on. `bh-tag` is uppercase; add `is-code` for case-sensitive text such as method names. Tables take their columns from `style="--cols: 150px 1fr 80px"`.
-
-## Notes
-
-- The layout loads IBM Plex Mono and Archivo from Google Fonts, and embeds the skull as a `data:` image. Under a strict Content Security Policy allow `fonts.googleapis.com`, `fonts.gstatic.com` and `img-src data:`. Without the fonts it falls back to system fonts. The inline `<style>` uses your CSP nonce when you have one.
-- The shell's own pages send `Cache-Control: no-store` and refuse plain HTTP in production (`config.require_ssl`).
-- The look is dark only.
+This writes a migration that drops every BroHub table (the audit history and console sessions go with it), removes the initializer and the mount, then you remove `gem "bro_hub"` from the Gemfile. Without a terminal it needs `--force`.
 
 ## Development
 
 ```sh
-bin/rails test                                                    # Rails 8.x
-BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle exec rails test  # Rails 7.1
+bin/rails test
+REDIS_URL=redis://localhost:6379/15 bin/rails test                                        # includes the Redis tests
+BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bin/rails test                                   # Rails 7.1
 bin/rubocop
-cd test/dummy && bin/rails server                                 # try it: /hub (Alpha, Beta), /solo (Gamma)
 ```
-
-The dummy app has three fake Bro gems (`test/support/fake_bros`). Alpha and Beta live in the hub, Gamma is mounted on its own.
 
 ## License
 
 MIT.
+
+---
+
+Built by the [DeadBro team](https://www.deadbro.com).

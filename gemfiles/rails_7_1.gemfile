@@ -7,5 +7,6 @@ gem "minitest", "< 6"
 gem "puma"
 gem "sqlite3", "~> 1.7"
 gem "redis"
+gem "connection_pool", "< 3" # Rails 7.1's redis cache store does not work with connection_pool 3.x
 gem "dead_bro"
 gem "webmock"
