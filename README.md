@@ -13,7 +13,7 @@ The combined audit log of every feature is at `/<mount>/audit`. A feature that i
 
 BroHub is a shell, not a security boundary: hiding a section is navigation. Every page checks its own permission.
 
-Rails 7.1+, Ruby 3.2+, IRB 1.13+. Never stores secret values, cache values or console command text in the audit log: key names, patterns, counts and reasons only.
+Rails 7.1+, Ruby 3.3+, IRB 1.13+. Never stores secret values, cache values or console command text in the audit log: key names, patterns, counts and reasons only.
 
 > **Read [What this is not](#what-this-is-not).** SafeBro is a deterrent and an audit trail. It is not a sandbox.
 
@@ -33,15 +33,9 @@ The generator writes `config/initializers/bro_hub.rb`, mounts the engine (`mount
 
 Then say who may do what. **Everything is denied until you say so** (see [Configuration](#configuration)). If the tables are missing, every hub page renders a 503 telling you to run `bin/rails g bro_hub:install` and `bin/rails db:migrate`.
 
-### Upgrading from bro_hub 0.2.0
+### Which version
 
-0.3.0 starts clean: there is no data migration.
-
-1. Drop the old `bro_hub_audit_events` table (its rows are lost; it also had a unique `[parent_id, event]` index the new design doesn't have) and delete the copied `db/migrate/*_create_bro_hub_audit_events.bro_hub.rb` migration.
-2. Run `bin/rails g bro_hub:install`, then `bin/rails db:migrate`.
-3. Your initializer is left alone, so add `config.features = %i[ ... ]` to it (the installer warns when it's missing). Until you do, no feature is on.
-
-Coming from `env_bro`, `safe_bro`, `cache_bro` or `dead_bro_hub`: remove those gems, their initializers and their tables. Nothing is migrated from them.
+Use **0.3.0 or newer**. Earlier releases are superseded and should be ignored; nothing from them is read or migrated.
 
 ### Turning a feature on later
 
@@ -125,7 +119,7 @@ Unlocked. We pay extra close attention to everything you do now. Type lock! to p
 
 Library code is not affected: Rails reading its credentials while it runs your command works. Only calls made directly from what the person typed are blocked, except `network` and `inspect`, which apply to anything running during a command.
 
-**Guardrails.** Each command is checked before it runs. Blocked: reopening protected classes, referencing `BroHub`/`IRB`/`ObjectSpace`, and calling `eval`, `Binding#eval`, `instance_eval`, `class_eval`, `system`, `exec`, `spawn`, backticks, `IO.popen`, and others. `load` is blocked at runtime when called from the console. Flagged: commands mentioning `secret`, `credentials`, `ENV`, `master.key`, ... run but are marked suspicious. Runtime backstops cover `send(:eval, ...)` and `Object.const_get("Bro" + "Hub")`. A probe the command rescues itself (`ENV["X_SECRET"] rescue nil`) is still flagged. The audit trail is guarded from what's typed at the console: SQL mentioning BroHub's tables is refused, and `raw_connection` and `with_raw_connection` are locked (under `credentials`, so `unlock!` opens them). SafeBro's classes, its guard modules and its config are frozen once installed. See [What this is not](#what-this-is-not) for the limits.
+**Guardrails.** Each command is checked before it runs. Blocked: reopening protected classes, referencing `BroHub`/`IRB`/`ObjectSpace`, and calling `eval`, `Binding#eval`, `instance_eval`, `class_eval`, `system`, `exec`, `spawn`, backticks, `IO.popen`, and others. `load` is blocked at runtime when called from the console. Flagged: commands mentioning `secret`, `credentials`, `ENV`, `master.key`, ... run but are marked suspicious. Runtime backstops cover `send(:eval, ...)` and `Object.const_get("Bro" + "Hub")`. `super_method` is forbidden, so a guard can't be walked past to the original method. A probe the command rescues itself (`ENV["X_SECRET"] rescue nil`) is still flagged. The audit trail is guarded from what's typed at the console: SQL mentioning BroHub's tables is refused, and `raw_connection` and `with_raw_connection` are locked (under `credentials`, so `unlock!` opens them). SafeBro's classes, its guard modules and its config are frozen once installed. See [What this is not](#what-this-is-not) for the limits.
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -172,7 +166,7 @@ Ruby is too dynamic to sandbox. Someone determined who has a console on your pro
 Specifically:
 
 - Someone at the console can still reach SafeBro's own objects and change their state with `instance_variable_set`. That is flagged for review, not blocked.
-- The audit trail is not tamper-proof. After `unlock! :credentials` the driver connection (`raw_connection`) runs SQL that SafeBro doesn't see, and a thread, a `require` of a file or ERB runs code the console-call guards don't see either. Keep a copy elsewhere (backups, database audit logs) if you need one nobody at the console can touch.
+- The audit trail is not tamper-proof. After `unlock! :credentials` the driver connection (`raw_connection`) runs SQL that SafeBro doesn't see. Keep a copy elsewhere (backups, database audit logs) if you need one nobody at the console can touch.
 - Code run outside the console (a `require` of a file, ERB, another thread) isn't seen by the console-call guards.
 - `reload!` and `debug=` don't work once internals are frozen. `config.safe.freeze_internals = false` turns freezing off.
 

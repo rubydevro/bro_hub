@@ -31,6 +31,8 @@ class BroHub::Safe::ConfigurationTest < ActiveSupport::TestCase
     assert_not_includes config.forbidden_methods, "Kernel#load"
     assert_not_includes config.forbidden_methods, "Kernel.load"
     assert_includes config.forbidden_methods, "Binding#eval"
+    assert_includes config.forbidden_methods, "Method#super_method"
+    assert_includes config.forbidden_methods, "UnboundMethod#super_method"
   end
 
   test "lock_down! freezes the lists" do

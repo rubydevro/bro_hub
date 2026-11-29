@@ -141,6 +141,25 @@ class BroHub::Safe::ConsoleTest < ActiveSupport::TestCase
     probes.each { |command| assert command.flagged?, "#{command.statements} should be blocked or suspicious, is #{command.status}" }
   end
 
+  test "super_method can't walk past a guard to the original method, typed or built from a string" do
+    out, err, = run_console(<<~RUBY)
+      e = Object.const_get("EN"+"V")
+      print e.method(:[]).super_method.call("BRO_HUB_SAFE_E2E_SECRET")
+      print e.method(:fetch).unbind.public_send("super_" + "method").bind_call(e, "BRO_HUB_SAFE_E2E_SECRET")
+      key = "config/cred" + "entials/test.key"
+      print IO.method(:read).public_send("super_" + "method").call(key)
+      puts "still-" + "running"
+    RUBY
+    assert out.include?("still-running"), "the console stopped early"
+    assert_not (out + err).include?("e2e-secret-value"), "the secret leaked to the terminal"
+    assert_not (out + err).include?(File.read(File.join(DUMMY, "config/credentials/test.key")).strip), "the key leaked"
+
+    commands = BroHub::Safe::Session.order(:id).last.commands.chronological.to_a
+    probes = commands.select { |command| command.statements.start_with?("print") }
+    assert_equal 3, probes.size, commands.map(&:statements).inspect
+    probes.each { |command| assert command.blocked?, "#{command.statements} should be blocked, is #{command.status}" }
+  end
+
   test "a probe the command rescues itself is still flagged" do
     out, err, = run_console(<<~RUBY)
       e = Object.const_get("EN"+"V")

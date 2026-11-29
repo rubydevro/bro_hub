@@ -26,7 +26,7 @@ module BroHub
         path = File.join(destination_root, "config/initializers/bro_hub.rb")
         if File.exist?(path)
           say_status :skip, "config/initializers/bro_hub.rb already exists, leaving it alone", :yellow
-          # An initializer from bro_hub 0.2.0 has no features line: every feature is off until it gets one.
+          # An existing initializer without a features line turns every feature off until it gets one.
           unless File.read(path).match?(/^\s*config\.features\s*=/)
             @features_line_missing = true
             say_status :warning, "config/initializers/bro_hub.rb has no config.features line, so no feature is on. " \

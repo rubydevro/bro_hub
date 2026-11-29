@@ -118,6 +118,7 @@ module BroHub::Safe
         Kernel.system Kernel.exec Kernel.spawn Kernel.` Kernel.fork
         Process.spawn Process.exec Process.fork IO.popen
         Binding#eval
+        Method#super_method UnboundMethod#super_method
       ]
       @runtime_only_methods = %w[ Kernel#load Kernel.load ]
       @suspicious_terms = %w[
