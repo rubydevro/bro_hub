@@ -83,7 +83,83 @@ class BroHub::Generators::InstallGeneratorTest < Rails::Generators::TestCase
     assert_raises(Thor::Error) { run_install "--features=env,bogus" }
   end
 
+  test "fresh install with --no-migrate does not migrate" do
+    run_install "--features=env,safe", "--no-migrate"
+    assert_equal [ "bro_hub:install:migrations" ], BroHub::Testing::RAILS_COMMANDS
+  end
+
+  test "--migrate runs db:migrate after copying migrations" do
+    run_install "--features=env", "--migrate"
+    assert_equal [ "bro_hub:install:migrations", "db:migrate" ], BroHub::Testing::RAILS_COMMANDS
+  end
+
+  test "without a terminal and without --migrate it does not migrate, and says so" do
+    output = run_install "--features=env"
+    refute_includes BroHub::Testing::RAILS_COMMANDS, "db:migrate"
+    assert_includes output, "1. bin/rails db:migrate"
+    assert_includes output, "was not run"
+  end
+
+  test "next steps name each feature's URL and the audit log" do
+    output = run_install "--features=env,cache", "--mount-path=/ops", "--migrate"
+    assert_includes output, "/ops/env"
+    assert_includes output, "/ops/cache"
+    assert_includes output, "/ops/audit"
+    assert_not_includes output, "/ops/safe"
+    assert_not_includes output, "bin/rails db:migrate"
+  end
+
+  test "running it again changes nothing but migrations" do
+    run_install "--features=env", "--no-migrate"
+    File.write(File.join(destination_root, "config/initializers/bro_hub.rb"), "# mine")
+    BroHub::Testing.record_rails_commands.clear
+    run_install "--features=env,safe", "--no-migrate"
+    assert_file "config/initializers/bro_hub.rb", "# mine"
+    assert_equal 1, File.read(File.join(destination_root, "config/routes.rb")).scan("mount BroHub::Engine").size
+    assert_equal [ "bro_hub:install:migrations" ], BroHub::Testing::RAILS_COMMANDS
+  end
+
+  test "without --features and without a terminal, the defaults apply (apm because dead_bro is bundled)" do
+    assert Gem.loaded_specs["dead_bro"], "this test expects dead_bro in the bundle"
+    run_install
+    assert_equal %i[ env safe cache apm ], evaluate_initializer.features
+  end
+
+  test "rejects an empty --features" do
+    error = assert_raises(Thor::Error) { run_install "--features=" }
+    assert_match(/at least one/, error.message)
+  end
+
+  test "an app without apm gets no apm hint line when apm is on, and one when it is off" do
+    run_install "--features=env,safe,cache,apm"
+    assert_no_match(/add :apm/, File.read(File.join(destination_root, "config/initializers/bro_hub.rb")))
+    FileUtils.rm File.join(destination_root, "config/initializers/bro_hub.rb")
+    run_install "--features=env"
+    assert_match(/add :apm/, File.read(File.join(destination_root, "config/initializers/bro_hub.rb")))
+  end
+
+  test "in a terminal, features are asked one by one; empty answers take the default" do
+    answers = { "env" => "n", "safe" => "", "cache" => "y", "apm" => "" }
+    gen = interactive_generator { |question| answers.fetch(question[/Turn on (\w+)\?/, 1]) }
+    assert_equal %i[ safe cache apm ].sort, gen.send(:features).sort
+  end
+
+  test "in a terminal, migrating is asked and defaults to yes" do
+    assert interactive_generator { "" }.send(:migrate?)
+    assert interactive_generator { "n" }.send(:migrate?) == false
+    assert_equal false, interactive_generator { flunk }.tap { |g| g.options = g.options.merge(migrate: false) }.send(:migrate?)
+  end
+
   private
+    # A generator that believes it has a terminal and answers every question through the block.
+    def interactive_generator(&answer)
+      @generator = nil
+      gen = generator([], [], destination_root: destination_root)
+      gen.define_singleton_method(:interactive?) { true }
+      gen.define_singleton_method(:ask) { |question, *| answer.call(question) }
+      gen
+    end
+
     # Runs the generated initializer against a fresh configuration, leaving the global one untouched.
     def evaluate_initializer
       config = BroHub::Configuration.new
@@ -100,6 +176,7 @@ class BroHub::Generators::InstallGeneratorTest < Rails::Generators::TestCase
     end
 
     def run_install(*args)
+      @generator = nil # Rails::Generators::TestCase memoizes it, and a used generator won't run its steps twice
       capture(:stdout) { generator([], args, destination_root: destination_root).invoke_all }
     end
 end

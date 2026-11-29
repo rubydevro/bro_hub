@@ -17,7 +17,10 @@ module BroHub
 
       class_option :features, type: :string,
         desc: "Comma separated features to turn on: #{BroHub::FEATURES.keys.join(", ")} " \
-              "(default: env, safe, cache, plus apm when the dead_bro gem is installed)"
+              "(asked one by one when omitted in a terminal; otherwise env, safe, cache, plus apm when the dead_bro gem is installed)"
+
+      class_option :migrate, type: :boolean,
+        desc: "Run bin/rails db:migrate after copying the migration (asked in a terminal when omitted)"
 
       def copy_initializer
         if File.exist?(File.join(destination_root, "config/initializers/bro_hub.rb"))
@@ -40,21 +43,35 @@ module BroHub
         end
       end
 
-      def next_steps
-        say <<~TEXT
+      def migrate
+        rails_command "db:migrate", inline: true if migrate?
+      end
 
-          BroHub is installed. Next:
-            1. bin/rails db:migrate (creates BroHub's tables)
-            2. Check config/initializers/bro_hub.rb (which features are on, who may use each)
-            3. Visit #{mount_path}. Each feature lives under #{mount_path}/<feature>, the combined audit log under #{mount_path}/audit
-        TEXT
+      def next_steps
+        steps = []
+        steps << "bin/rails db:migrate (creates BroHub's tables)" unless migrate?
+        steps << "Check config/initializers/bro_hub.rb (which features are on, who may use each)"
+        urls = features.map { |key| "#{mount_path}/#{key}" } + [ "#{mount_path}/audit (every feature's audit log)" ]
+        steps << "Visit #{urls.join(", ")}"
+        lines = steps.each_with_index.map { |step, index| "  #{index + 1}. #{step}" }
+        lines.insert(0, "  (db:migrate was not run: no --migrate, and nothing to answer the question.)") if !migrate? && options[:migrate].nil? && !interactive?
+        say "\nBroHub is installed. Next:\n#{lines.join("\n")}\n"
       end
 
       private
+        def interactive?
+          $stdin.tty?
+        end
+
         def features
           @features ||= begin
-            chosen = options[:features].to_s.split(",").map { |key| key.strip.to_sym }.reject { |key| key == :"" }
-            chosen = default_features if options[:features].nil?
+            raw = options[:features]
+            chosen = if raw.nil?
+              interactive? ? ask_features : default_features
+            else
+              raise Thor::Error, "--features needs at least one of: #{BroHub::FEATURES.keys.join(", ")}." if raw.strip.empty?
+              raw.split(",").map { |key| key.strip.to_sym }
+            end
             unknown = chosen - BroHub::FEATURES.keys
             raise Thor::Error, "Unknown feature #{unknown.first}. Choose from #{BroHub::FEATURES.keys.join(", ")}." if unknown.any?
             chosen.uniq
@@ -63,6 +80,30 @@ module BroHub
 
         def default_features
           %i[ env safe cache ] + (Gem.loaded_specs["dead_bro"] ? %i[ apm ] : [])
+        end
+
+        def ask_features
+          BroHub::FEATURES.keys.select do |key|
+            confirm "Turn on #{key}?", default: default_features.include?(key)
+          end
+        end
+
+        def migrate?
+          return @migrate if defined?(@migrate)
+          @migrate = options[:migrate]
+          @migrate = ask_migrate if @migrate.nil? && interactive?
+          @migrate = false if @migrate.nil?
+          @migrate
+        end
+
+        def ask_migrate
+          confirm "Run bin/rails db:migrate now?", default: true
+        end
+
+        # A yes/no question; an empty answer takes the default.
+        def confirm(question, default:)
+          answer = ask("#{question} (#{default ? "Y/n" : "y/N"})").to_s.strip.downcase
+          answer.empty? ? default : answer.start_with?("y")
         end
 
         # A line of the initializer: live when the feature is on, commented out when it is off.

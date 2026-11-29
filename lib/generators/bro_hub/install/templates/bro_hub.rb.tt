@@ -1,5 +1,5 @@
 BroHub.configure do |config|
-  config.features = %i[ <%= features.join(" ") %> ]   # add :apm to see DeadBro stats (needs gem "dead_bro")
+  config.features = %i[ <%= features.join(" ") %> ]<% unless features.include?(:apm) %>   # add :apm to see DeadBro stats (needs gem "dead_bro")<% end %>
 
   # Who is signed in. The default calls current_user, then Current.user.
   # config.current_user = ->(controller) { controller.current_user }
