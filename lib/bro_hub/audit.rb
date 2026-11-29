@@ -37,12 +37,5 @@ module BroHub
       Rails.logger&.error("BroHub: could not write the audit log (#{error.class}: #{error.message}). Entry: #{attributes.inspect}")
       raise
     end
-
-    # False until the migration has run: lets a gem show "run db:migrate" instead of an error page.
-    def ready?
-      BroHub::AuditEvent.table_exists?
-    rescue ActiveRecord::ActiveRecordError
-      false
-    end
   end
 end

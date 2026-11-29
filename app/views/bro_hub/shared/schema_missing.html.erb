@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>BroHub needs a migration</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.5; }
+    code, pre { font-family: ui-monospace, monospace; background: rgba(127, 127, 127, .15); padding: .1em .35em; border-radius: 4px; }
+    pre { padding: .75rem 1rem; }
+    @media (prefers-color-scheme: dark) { body { background: #111; color: #eee; } }
+  </style>
+</head>
+<body>
+  <h1>BroHub needs a migration</h1>
+  <p>The database is missing part of what BroHub stores. Run:</p>
+  <pre>bin/rails g bro_hub:install
+bin/rails db:migrate</pre>
+  <p>Then reload this page.</p>
+  <% if @missing.present? %>
+    <p>Missing: <%= @missing.map { |name| content_tag(:code, name) }.to_sentence.html_safe %></p>
+  <% end %>
+</body>
+</html>

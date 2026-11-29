@@ -53,14 +53,13 @@ class BroHub::AuditTest < ActiveSupport::TestCase
     Rails.logger = original
   end
 
-  test "a follow-up row is linked to its parent, once per kind" do
+  test "a follow-up row is linked to its parent, several of a kind" do
     parent = BroHub::Audit.record(source: :alpha, event: :proposal_created, user: "a")
     BroHub::Audit.record(source: :alpha, event: :proposal_deployed, user: "deploy", parent: parent)
 
     assert_equal parent, BroHub::AuditEvent.find_by(event: "proposal_deployed").parent
-    assert_raises(ActiveRecord::RecordNotUnique) do
-      BroHub::Audit.record(source: :alpha, event: :proposal_deployed, user: "deploy", parent: parent)
-    end
+    BroHub::Audit.record(source: :alpha, event: :proposal_deployed, user: "deploy", parent: parent)
+    assert_equal 2, BroHub::AuditEvent.where(parent: parent).count
   end
 
   test "a gem's own subclass reads only its own rows and stamps its source" do
@@ -71,10 +70,6 @@ class BroHub::AuditTest < ActiveSupport::TestCase
     assert_equal 1, mine.count
     assert_equal 2, BroHub::AuditEvent.count
     assert_equal "alpha", mine.create!(event: "y", environment: "test").source
-  end
-
-  test "ready? is true once the table exists" do
-    assert BroHub::Audit.ready?
   end
 
   test "a source is shown by its section's name when it has one" do

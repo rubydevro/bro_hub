@@ -1,13 +1,13 @@
 require "bro_hub"
 
 module BroHub
-  # For the test suites of Bro gems (and apps): creates the audit table in the test database.
+  # For the test suites of Bro gems (and apps): creates BroHub's tables in the test database.
   #
   #   # test_helper.rb, after loading the Rails environment
   #   require "bro_hub/testing"
   #   BroHub::Testing.load_schema
   module Testing
-    MIGRATION = File.expand_path("../../db/migrate/20261116000000_create_bro_hub_audit_events.rb", __dir__)
+    MIGRATION = File.expand_path("../../db/migrate/20261129000000_create_bro_hub_tables.rb", __dir__)
 
     # What BroHub's installer would have run (`rails_command`), once record_rails_commands is on.
     RAILS_COMMANDS = []
@@ -40,14 +40,17 @@ module BroHub
       Rails.application.reload_routes!
     end
 
-    # Always rebuilds the table, so a stale one from an older version can't linger.
+    TABLES = %i[bro_hub_console_reviews bro_hub_console_commands bro_hub_console_unlocks bro_hub_console_sessions
+                bro_hub_audit_events].freeze
+
+    # Always rebuilds the tables, so a stale one from an older version can't linger.
     def load_schema
       verbose = ActiveRecord::Migration.verbose
-      load MIGRATION unless defined?(::CreateBroHubAuditEvents)
+      load MIGRATION unless defined?(::CreateBroHubTables)
       ActiveRecord::Migration.verbose = false
       connection = ActiveRecord::Base.connection
-      connection.drop_table(:bro_hub_audit_events, if_exists: true)
-      ::CreateBroHubAuditEvents.new.migrate(:up)
+      TABLES.each { |table| connection.drop_table(table, if_exists: true) }
+      ::CreateBroHubTables.new.migrate(:up)
       BroHub::AuditEvent.reset_column_information
     ensure
       ActiveRecord::Migration.verbose = verbose
