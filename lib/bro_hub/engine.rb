@@ -25,6 +25,16 @@ module BroHub
       BroHub::Engine.check_dependencies!(BroHub.config.features)
     end
 
+    # Secret values and uploaded files must never end up in the host's logs. The names are specific to EnvBro's forms.
+    initializer "bro_hub.filter_parameters" do |app|
+      app.config.filter_parameters += %i[secret_value proposed_file base_file proposed_enc base_enc]
+    end
+
+    # Credentials are read at boot, so this is when a merged proposal takes effect.
+    config.after_initialize do
+      BroHub::Env::Deployments.track if BroHub.feature?(:env)
+    end
+
     # One sidebar section per enabled feature.
     initializer "bro_hub.sections", after: "bro_hub.features" do
       BroHub.register_feature_sections!

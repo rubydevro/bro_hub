@@ -9,7 +9,12 @@ BroHub.configure do |config|
     end
 
   config.safe.can_audit = ->(user) { user.can?(:audit) }
+  # EnvBro manages the running environment's credentials (test/dummy/config/credentials/test.yml.enc in tests).
+  config.env.can_create = ->(user) { user.can?(:create) }
+  config.env.can_update = ->(user) { user.can?(:update) }
+  config.env.can_destroy = ->(user) { user.can?(:destroy) }
   config.env.can_review = ->(user) { user.can?(:review) }
+  config.env.can_reveal = ->(user) { user.can?(:reveal) }
   config.cache.can_view_keys = ->(user) { user.can?(:cache) }
   config.apm.can_view = ->(user) { user.can?(:apm) }
 end

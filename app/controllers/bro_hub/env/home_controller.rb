@@ -1,11 +1,6 @@
-module BroHub
-  module Env
-    # Placeholder until EnvBro's pages are ported.
-    class HomeController < FeatureController
-      bro_hub_feature :env
-
-      def index
-      end
+module BroHub::Env
+  class HomeController < ApplicationController
+    def index
     end
   end
 end
