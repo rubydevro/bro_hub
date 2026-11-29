@@ -29,6 +29,17 @@ module BroHub
       RAILS_COMMANDS
     end
 
+    # Turns the given features on for the block, redrawing routes, then puts the previous setting back.
+    def with_features(*keys)
+      previous = BroHub.config.features
+      BroHub.config.features = keys.flatten
+      Rails.application.reload_routes!
+      yield
+    ensure
+      BroHub.config.features = previous
+      Rails.application.reload_routes!
+    end
+
     # Always rebuilds the table, so a stale one from an older version can't linger.
     def load_schema
       verbose = ActiveRecord::Migration.verbose

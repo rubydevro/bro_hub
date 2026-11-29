@@ -1,4 +1,5 @@
 require "bro_hub/version"
+require "bro_hub/features"
 require "bro_hub/configuration"
 require "bro_hub/section"
 require "bro_hub/registry"
@@ -25,6 +26,10 @@ module BroHub
 
     def configure
       yield config
+    end
+
+    def feature?(key)
+      config.features.include?(key.to_s.to_sym)
     end
 
     def registry

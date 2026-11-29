@@ -15,6 +15,18 @@ module BroHub
 
     attr_accessor :brand_name, :brand_url
 
+    # Which opt-in features are on: any of :safe, :env, :apm, :cache. Default none.
+    attr_reader :features
+
+    def features=(keys)
+      keys = Array(keys).map { |key| key.to_s.to_sym }
+      unknown = keys.find { |key| !FEATURES.key?(key) }
+      if unknown
+        raise ArgumentError, "Unknown BroHub feature #{unknown.inspect}. Choose from #{FEATURES.keys.map(&:inspect).join(", ")}."
+      end
+      @features = keys.uniq
+    end
+
     def initialize
       @parent_controller = "::ApplicationController"
       @current_user = ->(controller) do
@@ -28,6 +40,7 @@ module BroHub
       @require_ssl = defined?(Rails) && Rails.respond_to?(:env) ? Rails.env.production? : false
       @brand_name = "DeadBro"
       @brand_url = "https://www.deadbro.com"
+      @features = []
     end
   end
 end
