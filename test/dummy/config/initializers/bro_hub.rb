@@ -9,6 +9,12 @@ BroHub.configure do |config|
     end
 
   config.safe.can_audit = ->(user) { user.can?(:audit) }
+  # The dummy app runs in development/test, so the console protections are switched on explicitly where wanted
+  # (the e2e tests boot a real console with BRO_HUB_SAFE_E2E=1).
+  config.safe.protected_environments = %w[ production development ]
+  config.safe.freeze_internals = ENV["BRO_HUB_SAFE_E2E_FREEZE"].present?
+  config.safe.enabled = true if ENV["BRO_HUB_SAFE_E2E"]
+  config.safe.audit_runner = true if ENV["BRO_HUB_SAFE_E2E_RUNNER"]
   # EnvBro manages the running environment's credentials (test/dummy/config/credentials/test.yml.enc in tests).
   config.env.can_create = ->(user) { user.can?(:create) }
   config.env.can_update = ->(user) { user.can?(:update) }

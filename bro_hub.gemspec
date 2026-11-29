@@ -25,4 +25,5 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = ">= 3.2"
   spec.add_dependency "rails", ">= 7.1"
+  spec.add_dependency "irb", ">= 1.13"
 end

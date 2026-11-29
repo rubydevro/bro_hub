@@ -41,6 +41,15 @@ module BroHub
       BroHub::Env::Deployments.track if BroHub.feature?(:env)
     end
 
+    # The safe feature: nothing is installed by merely loading the gem. Its protections start with the console.
+    console do
+      BroHub::Safe.supervisor.run_console if BroHub.feature?(:safe) && BroHub.config.safe.enabled?
+    end
+
+    runner do
+      BroHub::Safe.supervisor.run_runner if BroHub.feature?(:safe) && BroHub.config.safe.enabled? && BroHub.config.safe.audit_runner
+    end
+
     # One sidebar section per enabled feature.
     initializer "bro_hub.sections", after: "bro_hub.features" do
       BroHub.register_feature_sections!

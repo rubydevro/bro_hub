@@ -8,6 +8,76 @@ require "bro_hub/testing"
 # The audit table, created fresh on every run (cheap with SQLite).
 BroHub::Testing.load_schema
 
+# The safe feature's test model with an encrypted attribute (test/dummy/app/models/secretive.rb). The dummy app's
+# own table, so it lives here and not in the gem's migration.
+ActiveRecord::Migration.suppress_messages do
+  ActiveRecord::Base.connection.create_table(:secretives, force: true) do |t|
+    t.text :name
+    t.timestamps
+  end
+end
+
+# Installs the console guards process-wide. They do nothing unless a console command is executing.
+BroHub.config.safe.protected_urls = [ "tcp://127.0.0.1:9" ]
+BroHub::Safe.shield.install
+BroHub::Safe::Terminal.muted = true
+
+# Helpers for the safe feature's tests: a clean slate for every test, and the console's moves without a console.
+module SafeTesting
+  def self.included(base)
+    base.setup do
+      BroHub::Safe::Review.delete_all
+      BroHub::Safe::Command.delete_all
+      BroHub::Safe::Unlock.delete_all
+      BroHub::Safe::Session.delete_all
+      Secretive.delete_all
+      BroHub::Safe.shield.lock(silent: true)
+    end
+  end
+
+  # Sets BroHub.config.safe values for the block, then puts them back.
+  def with_safe_config(**values)
+    config = BroHub.config.safe
+    originals = values.keys.index_with { |name| config.public_send(name) }
+    values.each { |name, value| config.public_send(:"#{name}=", value) }
+    yield
+  ensure
+    originals.each { |name, value| config.public_send(:"#{name}=", value) }
+  end
+
+  # Starts a recorded session for the block, as if someone had opened a console.
+  def with_session(username: "alice", reason: "testing")
+    BroHub::Safe.recorder.start_session(username: username, reason: reason)
+    yield BroHub::Safe.recorder.session
+  ensure
+    BroHub::Safe.recorder.finish_session
+  end
+
+  # Runs the block the way the console would run typed code, from the "(irb)" file.
+  def typed(code, &)
+    BroHub::Safe.executor.execute(Array(code)) { eval(code, TOPLEVEL_BINDING, "(irb)", 1) }
+  end
+
+  # Replaces object.name for the block (no mocking library needed).
+  def stubbing(object, name, value)
+    original = object.method(name)
+    object.define_singleton_method(name) { |*, **| value }
+    yield
+  ensure
+    object.define_singleton_method(name, original)
+  end
+
+  # Unlocks without a terminal: answers the question for the person.
+  def unlock(*resources, justification: "ticket 123")
+    stubbing(BroHub::Safe::Terminal, :ask, justification) { BroHub::Safe.shield.unlock(resources.presence || [ :all ]) }
+  end
+
+  # A console session as the recorder would have written it.
+  def make_session(username: "alice", reason: "fix invoice", started: Time.current, **attributes)
+    BroHub::Safe::Session.create!(username: username, reason: reason, started_at: started, **attributes)
+  end
+end
+
 # For the cache feature's tests that need a real Redis cache store (the dummy app only has one when REDIS_URL is
 # set, see test/dummy/config/environments/test.rb): skips them with a message otherwise, and gives each test an
 # empty namespace plus a key outside it that nothing may touch.
@@ -55,6 +125,7 @@ end
 
 class ActiveSupport::TestCase
   setup { BroHub::AuditEvent.delete_all }
+  include SafeTesting
 
   # config/credentials/test.yml.enc in the dummy app.
   def environment

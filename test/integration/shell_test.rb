@@ -23,16 +23,16 @@ class ShellTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".bh-top", /powered by\s+DeadBro/
     assert_select ".bh-top .bh-user", "auditor@example.com"
-    assert_select ".bh-crumb", /SafeBro \/ Overview/
-    assert_select ".bh-title", /Overview/
-    assert_select "title", "Overview · SafeBro · Bro Hub"
+    assert_select ".bh-crumb", /SafeBro \/ Console sessions/
+    assert_select ".bh-eyebrow", /Console sessions/
+    assert_select "title", "Console sessions · SafeBro · Bro Hub"
   end
 
   test "the sidebar lists every section the person may see, in order, with links under the hub" do
     sign_in_as "admin"
     get "/hub/env"
     assert_equal [ "SafeBro · audit", "EnvBro · config", "CacheBro · cache", "Bro Hub" ], css_select(".bh-group-label").map(&:text)
-    assert_select "a.bh-nav[href='/hub/safe']", /Overview/
+    assert_select "a.bh-nav[href='/hub/safe']", /Sessions/
     assert_select "a.bh-nav[href='/hub/env']"
     assert_select "a.bh-nav[href='/hub/cache']"
   end

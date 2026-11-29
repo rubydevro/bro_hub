@@ -1,9 +1,96 @@
-require "bro_hub/safe/configuration"
+require "irb"
+require "reline"
+require "set"
+require "socket"
 
 module BroHub
-  # The safe feature (was SafeBro). Placeholder until its pages are ported.
+  # The safe feature (was SafeBro): audited, guarded Rails console access.
+  #
+  # * Every console session is recorded: who, why, and every command (encrypted at rest).
+  # * Sensitive data (encrypted attributes, credentials, ENV secrets, protected systems) is
+  #   locked until the person runs unlock! and explains why. Everything done while unlocked
+  #   is linked to that justification.
+  # * Commands are checked before they run: forbidden ones are blocked, suspicious ones flagged.
+  # * The audit trail itself can't be changed from the console.
+  # * Reviewers go through sessions in the hub, under <mount>/safe.
+  #
+  # Access from the console is a deterrent plus an audit trail, not a sandbox. See the README.
   module Safe
     # The sidebar items of this feature's section, relative to <mount>/safe.
-    SIDEBAR_ITEMS = [ { label: "Overview", path: "/" } ].freeze
+    SIDEBAR_ITEMS = [
+      { label: "Sessions", path: "/", match: %r{\A/(sessions(/|\z)|\z)}, badge: -> { BroHub::Safe::Session.review_pending.count } },
+      { label: "Flagged commands", path: "/flagged" },
+      { label: "Unlocks", path: "/unlocks" },
+      { label: "Rules", path: "/rules" }
+    ].freeze
+
+    class << self
+      attr_accessor :debug
+
+      def config
+        BroHub.config.safe
+      end
+
+      def enabled?
+        config.enabled?
+      end
+
+      # The collaborators are created on first use and then shared.
+      def supervisor = @supervisor ||= Supervisor.new
+      def shield = @shield ||= Shield.new
+      def executor = @executor ||= Executor.new
+      def recorder = @recorder ||= Recorder.new
+      def validator = @validator ||= Validator.new(config)
+
+      # For code that exposes sensitive things (e.g. a credentials reveal): call this first.
+      # Raises ProtectedResource when running under a console command while the resource is
+      # locked. With `locations:` (caller_locations) it only raises for calls made directly
+      # from what the person typed.
+      def guard!(resource, detail = nil, locations: nil)
+        return unless executor.executing_user_command? && shield.protects?(resource)
+        return if locations && !executor.from_console?(locations)
+
+        raise ProtectedResource.new(resource, detail)
+      end
+
+      # Subscribe with ActiveSupport::Notifications.subscribe(/\.bro_hub_safe\z/) to alert people.
+      # Events: session_started, unlocked, command_flagged, session_flagged.
+      def notify(event, **payload)
+        ActiveSupport::Notifications.instrument("#{event}.bro_hub_safe", payload)
+      rescue => error
+        Rails.logger&.error("BroHub::Safe: notification #{event} failed: #{error.class}: #{error.message}")
+      end
+
+      # Freezes the configuration and this feature's own classes so they can't be monkey patched from a console.
+      def lock_down!
+        config.lock_down!
+        [ Executor, Shield, Recorder, Supervisor, Validator, Validator::Validation, *Validator::VALIDATIONS,
+          ParsedCommand, Terminal, Commands::Unlock, Commands::Lock, Guards::Guarded, Guards::SqlGuard,
+          Guards::EnvGuard, Guards::FileGuard, Guards::MethodGuard, Guards::ConstGuard, Guards::CredentialsGuard,
+          Guards::CredentialsGuard::Inspect, Guards::IrbContext ].each(&:freeze)
+      end
+    end
   end
 end
+
+require "bro_hub/safe/errors"
+require "bro_hub/safe/configuration"
+require "bro_hub/safe/cipher"
+require "bro_hub/safe/parsed_command"
+require "bro_hub/safe/validator"
+require "bro_hub/safe/terminal"
+require "bro_hub/safe/trail"
+require "bro_hub/safe/recorder"
+require "bro_hub/safe/executor"
+require "bro_hub/safe/guards/guarded"
+require "bro_hub/safe/guards/sql_guard"
+require "bro_hub/safe/guards/network_guard"
+require "bro_hub/safe/guards/credentials_guard"
+require "bro_hub/safe/guards/env_guard"
+require "bro_hub/safe/guards/file_guard"
+require "bro_hub/safe/guards/method_guard"
+require "bro_hub/safe/guards/const_guard"
+require "bro_hub/safe/guards/irb_context"
+require "bro_hub/safe/commands"
+require "bro_hub/safe/shield"
+require "bro_hub/safe/supervisor"
