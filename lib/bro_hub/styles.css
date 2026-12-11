@@ -112,6 +112,7 @@ a.bh-row:hover { background: var(--bh-hover); }
 .bh-tag.is-red { border-color: var(--bh-red); background: var(--bh-red); color: var(--bh-bg); }
 .bh-tag.is-green { border-color: var(--bh-green); color: var(--bh-green); }
 .bh-tag.is-code { text-transform: none; }
+.bh-ssh-key { display: block; font: 500 12px var(--bh-mono); overflow-wrap: anywhere; }
 .bh-status { font-weight: 600; text-transform: uppercase; }
 
 /* Paging: .bh-pager with a .bh-meta count and prev/next links */

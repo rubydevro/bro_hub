@@ -4,13 +4,13 @@ module BroHub::Safe
   class Recorder
     attr_reader :session, :unlock
 
-    def start_session(username:, reason:, source: "console", client_ip: nil)
+    def start_session(username:, reason:, source: "console", client_ip: nil, ssh_key_fingerprint: nil)
       quietly do
         @session = Session.create!(
-          username: username, reason: reason, source: source, client_ip: client_ip,
+          username: username, reason: reason, source: source, client_ip: client_ip, ssh_key_fingerprint: ssh_key_fingerprint,
           hostname: Socket.gethostname, pid: Process.pid, started_at: Time.current
         )
-        Trail.record(:session_started, session: @session, reason: reason, via: source)
+        Trail.record(:session_started, session: @session, reason: reason, via: source, **{ ssh_key: ssh_key_fingerprint }.compact)
       end
       BroHub::Safe.notify(:session_started, session: @session)
       @session

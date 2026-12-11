@@ -38,6 +38,13 @@ module BroHub::Safe
       end
     end
 
+    # "SHA256:KwYDpHdy…" with the whole fingerprint on hover, or "no key" when the session has none.
+    def safe_ssh_key(fingerprint)
+      return content_tag(:span, "no key", class: "bh-cell-muted") if fingerprint.blank?
+
+      content_tag(:code, fingerprint.truncate(16, omission: "…"), class: "bh-ssh-key", title: fingerprint)
+    end
+
     def safe_count(count, singular, plural = singular.pluralize)
       "#{count} #{count == 1 ? singular : plural}"
     end

@@ -28,6 +28,12 @@ module BroHub::Safe
     # SSH_CLIENT / SSH_CONNECTION. Values that aren't an IP address are ignored.
     attr_accessor :client_ip_resolver
 
+    # -> { "SHA256:..." } The fingerprint of the SSH key the person logged in with, stored with each session next
+    # to the name, so a reviewer can see which key was really used. The default reads CONSOLE_SSH_KEY_FINGERPRINT
+    # (set it in your console wrapper, e.g. from the file sshd names in $SSH_USER_AUTH with ExposeAuthInfo on).
+    # Values that don't look like an OpenSSH fingerprint are ignored.
+    attr_accessor :ssh_key_fingerprint_resolver
+
     # --- What is protected ---------------------------------------------------------------
 
     # Which resources need unlock! (see Shield::RESOURCES).
@@ -100,6 +106,7 @@ module BroHub::Safe
       @username_resolver = -> { ENV["CONSOLE_USER"] }
       @ask_for_username_if_empty = false
       @client_ip_resolver = -> { ENV["CONSOLE_CLIENT_IP"].presence || ENV["SSH_CLIENT"].to_s.split.first || ENV["SSH_CONNECTION"].to_s.split.first }
+      @ssh_key_fingerprint_resolver = -> { ENV["CONSOLE_SSH_KEY_FINGERPRINT"] }
 
       @protected_resources = %i[ encrypted_data credentials env files network ]
       @protected_urls = []
