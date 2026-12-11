@@ -33,7 +33,8 @@ module BroHub::Safe
       Terminal.say(BroHub::Safe.config.welcome_message, :yellow) if interactive
       username ||= current_username
       reason ||= session_reason(username)
-      BroHub::Safe.recorder.start_session(username: username, reason: reason, source: source, client_ip: current_client_ip)
+      BroHub::Safe.recorder.start_session(username: username, reason: reason, source: source, client_ip: current_client_ip,
+                                          ssh_key_fingerprint: current_ssh_key_fingerprint)
       at_exit { stop }
     end
 
@@ -53,6 +54,15 @@ module BroHub::Safe
       IPAddr.new(ip).to_s if ip.present?
     rescue IPAddr::Error
       nil
+    end
+
+    # What `ssh-keygen -l` prints for a key: "SHA256:" and 43 base64 characters, or "MD5:" and 16 hex pairs.
+    SSH_KEY_FINGERPRINT = %r{\A(SHA256:[A-Za-z0-9+/]{43}=?|MD5(:\h\h){16})\z}
+
+    # nil when unknown or not a fingerprint, for the same reason as current_client_ip.
+    def current_ssh_key_fingerprint
+      fingerprint = BroHub::Safe.config.ssh_key_fingerprint_resolver&.call.to_s.strip
+      fingerprint if fingerprint.match?(SSH_KEY_FINGERPRINT)
     end
 
     private

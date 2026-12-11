@@ -19,6 +19,7 @@ module BroHub::Safe
       @reviews = @session.reviews.order(:id)
       @can_review_this = safe_can_review?(@session)
       @next_session = filtered_sessions.review_pending.where.not(id: @session.id).chronological.first
+      @other_names_for_key = other_names_for_key(@session)
     end
 
     private
@@ -27,9 +28,26 @@ module BroHub::Safe
         ids = @sessions.map(&:id)
         @unlock_counts = Unlock.where(session_id: ids).group(:session_id).count
         @flag_counts = Command.flagged.where(session_id: ids).group(:session_id).count
+        @shared_keys = shared_keys(@sessions.map(&:ssh_key_fingerprint).compact.uniq)
         matching = filtered_sessions.select(:id)
         @unlock_total = Unlock.where(session_id: matching).count
         @flag_total = Command.flagged.where(session_id: matching).count
+      end
+
+      # The keys, out of these, that sessions were opened with under more than one name.
+      def shared_keys(fingerprints)
+        return Set.new if fingerprints.empty?
+
+        Session.where(ssh_key_fingerprint: fingerprints).group(:ssh_key_fingerprint).distinct.count(:username)
+          .select { |_fingerprint, names| names > 1 }.keys.to_set
+      end
+
+      # Other names this session's key was used under: the name typed doesn't match whose key it is.
+      def other_names_for_key(session)
+        return [] if session.ssh_key_fingerprint.blank?
+
+        Session.where(ssh_key_fingerprint: session.ssh_key_fingerprint).where.not(username: session.username)
+          .distinct.order(:username).limit(5).pluck(:username)
       end
 
       def filtered_sessions
@@ -37,6 +55,7 @@ module BroHub::Safe
         scope = scope.where(review_status: filter_params[:status]) if STATUSES.include?(filter_params[:status])
         scope = scope.needing_attention if filter_params[:attention] == "1"
         scope = scope.where(username: filter_params[:username]) if filter_params[:username].present?
+        scope = scope.where(ssh_key_fingerprint: filter_params[:ssh_key]) if filter_params[:ssh_key].present?
         scope = scope.on_or_after(parse_date(filter_params[:from]).beginning_of_day) if parse_date(filter_params[:from])
         scope = scope.before(parse_date(filter_params[:to]).end_of_day) if parse_date(filter_params[:to])
         scope
@@ -44,7 +63,7 @@ module BroHub::Safe
 
       def filter_params
         @filter_params ||= begin
-          permitted = params.permit(:status, :attention, :username, :from, :to).to_h.symbolize_keys
+          permitted = params.permit(:status, :attention, :username, :ssh_key, :from, :to).to_h.symbolize_keys
           permitted[:status] = "pending" unless params.key?(:status)
           permitted.compact_blank
         end

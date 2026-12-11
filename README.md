@@ -84,6 +84,15 @@ environment="CONSOLE_USER=jane" ssh-ed25519 AAAA... jane@laptop
 
 (needs `PermitUserEnvironment yes` in `sshd_config`). A client-side `SetEnv` works too, but then anyone can claim to be anyone. With no `CONSOLE_USER` the console refuses to start. Use `config.safe.username_resolver = -> { ... }`, or `config.safe.ask_for_username_if_empty = true` to ask on the terminal. With no terminal, set `CONSOLE_REASON` (for example `CONSOLE_REASON="deploy check" rails console`); `unlock!` always needs a terminal.
 
+**Which SSH key they used.** When people share one login, the key is what tells them apart, whatever name they give. SafeBro stores the fingerprint of the key from `CONSOLE_SSH_KEY_FINGERPRINT` (for example `SHA256:KwYDpH...`) with each session. Set it in your console wrapper: turn on `ExposeAuthInfo yes` in `sshd_config`, then read the key from the file sshd names in `$SSH_USER_AUTH`:
+
+```sh
+CONSOLE_SSH_KEY_FINGERPRINT=$(awk '$1 == "publickey" { k = $2 " " $3 } END { print k }' "$SSH_USER_AUTH" | ssh-keygen -lf - | awk '{ print $2 }')
+docker run -e CONSOLE_USER -e CONSOLE_SSH_KEY_FINGERPRINT -e CONSOLE_CLIENT_IP="${SSH_CLIENT%% *}" ...
+```
+
+The review UI shows the key next to the name, tags sessions whose key was also used under another name, and filters sessions by key. Like the name, the fingerprint is only as trustworthy as whatever sets it.
+
 **What it looks like**
 
 ```
@@ -126,6 +135,7 @@ Library code is not affected: Rails reading its credentials while it runs your c
 | `enabled` | Force on or off regardless of environment. |
 | `audit_runner` | `false`. Also record `rails runner` as sessions (`CONSOLE_USER` and `CONSOLE_REASON` are used if set). Runners aren't shielded. |
 | `username_resolver`, `ask_for_username_if_empty` | See above. |
+| `ssh_key_fingerprint_resolver` | The SSH key the person logged in with. Default `CONSOLE_SSH_KEY_FINGERPRINT`; anything that isn't an OpenSSH fingerprint (`SHA256:...` or `MD5:...`) is ignored. |
 | `client_ip_resolver` | Where the person connected from. Default `CONSOLE_CLIENT_IP`, then `SSH_CLIENT` / `SSH_CONNECTION`; anything that isn't an IP is ignored. Behind a container wrapper pass it in: `docker run -e CONSOLE_USER -e CONSOLE_CLIENT_IP="${SSH_CLIENT%% *}" ...`. |
 | `protected_resources`, `protected_urls`, `protected_env_patterns`, `protected_file_patterns` | What is locked. |
 | `forbidden_reopening`, `forbidden_constants`, `forbidden_methods`, `runtime_only_methods`, `suspicious_terms` | Guardrails, for example `config.safe.forbidden_methods += [ "Kernel#open" ]`, `config.safe.forbidden_constants[:locked] += [ "Net::HTTP" ]`, `config.safe.suspicious_terms += [ "DROP TABLE" ]`. |

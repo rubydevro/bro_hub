@@ -60,14 +60,13 @@ class BroHub::Generators::UninstallGeneratorTest < Rails::Generators::TestCase
     assert_file "config/routes.rb", /BroHub::Engine/
   end
 
-  test "the generated migration holds no absolute path and requires the gem only inside down" do
+  test "the generated migration holds no absolute path and uses the gem only inside down" do
     run_uninstall "--force"
     content = File.read(Dir[File.join(destination_root, "db/migrate/*_drop_bro_hub_tables.rb")].first)
     assert_no_match(%r{["']/[^"']*/}, content)
-    assert_includes content, "require BroHub::Schema::MIGRATION"
     before_down, in_down = content.split("def down", 2)
-    assert_no_match(/\brequire\b/, before_down)
-    assert_match(/\brequire BroHub::Schema::MIGRATION/, in_down)
+    assert_no_match(/BroHub::Schema|\brequire\b/, before_down)
+    assert_match(/BroHub::Schema\.create_tables!/, in_down)
   end
 
   test "pretend skips the confirmation" do

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- SafeBro stores the fingerprint of the SSH key the person logged in with, read from `CONSOLE_SSH_KEY_FINGERPRINT` (`config.safe.ssh_key_fingerprint_resolver`). The review UI shows it next to the name, tags sessions whose key was also used under another name, and filters by key.
+- New migration: run `bin/rails g bro_hub:install` (or `bin/rails bro_hub:install:migrations`) and `bin/rails db:migrate` after upgrading. Until it has run, hub pages show the "run db:migrate" page and consoles in protected environments refuse to start.
+- Drop migrations from `bro_hub:uninstall` now rebuild the tables with `BroHub::Schema.create_tables!`, which runs every migration.
+
 ## 0.3.0
 
 The first release to use. Earlier versions are superseded and should be ignored.

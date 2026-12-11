@@ -16,6 +16,7 @@
 <%= form_with url: safe_root_path, method: :get, class: "bh-filters" do %>
   <%= hidden_field_tag :status, status %>
   <%= text_field_tag :username, @filter[:username], placeholder: "Filter by user", class: "bh-input is-strong", "aria-label": "Filter by user" %>
+  <%= text_field_tag :ssh_key, @filter[:ssh_key], placeholder: "Filter by SSH key", class: "bh-input", "aria-label": "Filter by SSH key" %>
   <label class="bh-field">From <%= date_field_tag :from, @filter[:from], class: "bh-input" %></label>
   <label class="bh-field">To <%= date_field_tag :to, @filter[:to], class: "bh-input" %></label>
   <% attention = @filter[:attention] == "1" %>
@@ -27,20 +28,21 @@
 <% end %>
 
 <div class="bh-table-wrap">
-  <div class="bh-table" style="--cols: 150px 120px minmax(220px,1fr) 80px 64px 200px 110px; --min: 920px">
+  <div class="bh-table" style="--cols: 150px 160px minmax(220px,1fr) 80px 64px 200px 110px; --min: 960px">
     <div class="bh-row is-head"><span>Started</span><span>User</span><span>Reason</span><span>Source</span><span>Length</span><span>Flags</span><span>Review</span></div>
     <% @sessions.each do |session| %>
       <% unlocked = @unlock_counts.fetch(session.id, 0) %>
       <% flagged = @flag_counts.fetch(session.id, 0) %>
       <%= link_to safe_session_path(session, @filter), class: [ "bh-row", ("bh-edge-red" if flagged > 0), ("bh-edge-amber" if flagged.zero? && unlocked > 0) ] do %>
         <span class="bh-tone-violet"><%= safe_time(session.started_at) %></span>
-        <span class="bh-cell-strong"><%= session.username %></span>
+        <span><span class="bh-cell-strong"><%= session.username %></span><%= safe_ssh_key(session.ssh_key_fingerprint) %></span>
         <span class="bh-cell-text"><%= truncate(session.reason, length: 90) %></span>
         <span class="bh-cell-muted"><%= session.source %></span>
         <span><%= safe_duration(session.duration) %><%= " (open)" if session.open? %></span>
         <span class="bh-tags">
           <%= content_tag(:span, safe_count(unlocked, "unlock"), class: "bh-tag is-amber") if unlocked > 0 %>
           <%= content_tag(:span, "#{flagged} flagged", class: "bh-tag is-red") if flagged > 0 %>
+          <%= content_tag(:span, "shared key", class: "bh-tag is-amber", title: "This SSH key was also used under another name") if @shared_keys.include?(session.ssh_key_fingerprint) %>
         </span>
         <%= safe_review_status(session.review_status) %>
       <% end %>

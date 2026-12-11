@@ -49,12 +49,12 @@ module BroHub
     # Always rebuilds the tables, so a stale one from an older version can't linger.
     def load_schema
       verbose = ActiveRecord::Migration.verbose
-      load MIGRATION unless defined?(::CreateBroHubTables)
       ActiveRecord::Migration.verbose = false
       connection = ActiveRecord::Base.connection
       TABLES.each { |table| connection.drop_table(table, if_exists: true) }
-      ::CreateBroHubTables.new.migrate(:up)
+      BroHub::Schema.create_tables!
       BroHub::AuditEvent.reset_column_information
+      BroHub::Safe::Session.reset_column_information
     ensure
       ActiveRecord::Migration.verbose = verbose
     end

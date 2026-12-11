@@ -75,6 +75,37 @@ class SafeHubTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/hub/safe/sessions/#{first.id}?status=pending"
   end
 
+  test "a session shows its SSH key, and the other names that key was used under" do
+    key = "SHA256:KwYDpHdyNLaWNt+KwZOwVSJCvZiSeXsIG6PSVRvfu3w"
+    session = make_session(username: "alice", ssh_key_fingerprint: key)
+    make_session(username: "mallory", ssh_key_fingerprint: key)
+    make_session(username: "bob", ssh_key_fingerprint: "SHA256:#{"A" * 43}")
+    sign_in_as "auditor"
+
+    get "/hub/safe/sessions/#{session.id}"
+    assert_select "#ssh-key code", key
+    assert_select "#ssh-key .bh-tone-amber", "Also used as mallory"
+    assert_select "#ssh-key a[href*='ssh_key=']", "Every session with this key"
+
+    get "/hub/safe", params: { status: "all" }
+    assert_select "code.bh-ssh-key[title='#{key}']", 2
+    assert_select ".bh-tag", text: "shared key", count: 2
+
+    get "/hub/safe", params: { status: "all", ssh_key: key }
+    assert_select "a.bh-row", 2
+    assert_select "a.bh-row", text: /bob/, count: 0
+  end
+
+  test "a session without an SSH key says so" do
+    session = make_session(username: "alice")
+    sign_in_as "auditor"
+
+    get "/hub/safe/sessions/#{session.id}"
+    assert_select "#ssh-key", "unknown"
+    get "/hub/safe", params: { status: "all" }
+    assert_select "a.bh-row", /no key/
+  end
+
   test "the review tabs keep the other filters" do
     sign_in_as "auditor"
     get "/hub/safe", params: { username: "dave", status: "pending" }
